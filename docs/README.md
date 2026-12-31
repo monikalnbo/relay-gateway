@@ -10,6 +10,7 @@
 | 契约 | 文件 | 说明 |
 |---|---|---|
 | UML | [`docs/uml.svg`](uml.svg) | 模块关系图 |
+| 边缘漏洞清单 | [`vulnerability-checklist.md`](vulnerability-checklist.md) | 四类漏洞逐条对策/归属/测试 |
 | 模块索引 | [`README.md`](../README.md) | 顶层文档索引表 |
 
 ## 契约关系

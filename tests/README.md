@@ -32,3 +32,7 @@
 新跨层不变式（越权/幂等/信封）先在此登记用例再写实现；禁止把 Skip 改成空断言冒充通过；禁止在测试里放真实密钥/客户数据。
 
 通用红线：禁止字符串拼接 SQL（参数化）、禁止浮点算钱（整数微元）、禁止静默丢弃协议字段（明确报错）、禁止密钥进仓库/日志/前端、禁止用 `||true`/catch 降级掩盖错误。
+
+## 边缘漏洞清单用例
+
+`contract_test.go` 含 [docs/vulnerability-checklist.md](../docs/vulnerability-checklist.md) 全部条目的占位用例（A1–D3，`t.Skip` 明示未实现）。优先落地四条：吊销 key 瞬间拒绝、伪造 XFF、跨客户账单/previous_response_id、上游错误体脱敏。

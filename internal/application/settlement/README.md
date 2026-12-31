@@ -32,3 +32,9 @@
 顺序不可颠倒：先 PG 后 Redis；重复结算靠 request_id 幂等，禁止重复扣费。PG 写失败的待结算重试队列由 application/worker 消费，本模块只负责单次结算与入队。
 
 通用红线：禁止字符串拼接 SQL（参数化）、禁止浮点算钱（整数微元）、禁止静默丢弃协议字段（明确报错）、禁止密钥进仓库/日志/前端、禁止用 `||true`/catch 降级掩盖错误。改契约先改契约文件（`api/openapi.yaml` / `migrations/` / `ports`）再改实现。
+
+## 边缘漏洞清单（本模块相关）
+
+- [A2 PG 落账后 Redis 扣减失败须关准入窗口](../../../docs/vulnerability-checklist.md#a2)
+- [A3 待结算队列挂 Docker 卷+fsync 不丢账](../../../docs/vulnerability-checklist.md#a3)
+- [A4 断连估算标记与 usage 修正](../../../docs/vulnerability-checklist.md#a4)

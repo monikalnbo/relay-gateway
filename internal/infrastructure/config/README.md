@@ -31,3 +31,9 @@
 新配置先改 config.example.yaml 再改代码；禁止默认值掩盖配置错误。
 
 通用红线：禁止字符串拼接 SQL（参数化）、禁止浮点算钱（整数微元）、禁止静默丢弃协议字段（明确报错）、禁止密钥进仓库/日志/前端、禁止用 `||true`/catch 降级掩盖错误。改契约先改契约文件（`api/openapi.yaml` / `migrations/` / `ports`）再改实现。
+
+## 边缘漏洞清单（本模块相关）
+
+- [C3 可信 CIDR 收窄、拒绝 0.0.0.0/0](../../../docs/vulnerability-checklist.md#c3)
+- [C5 上游 Base URL 内网校验开关](../../../docs/vulnerability-checklist.md#c5)
+- [D2 连接/空闲超时分开配置](../../../docs/vulnerability-checklist.md#d2)

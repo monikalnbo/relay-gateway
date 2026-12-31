@@ -91,6 +91,7 @@
 | `scripts/redis` | Lua 准入/扣减脚本契约 | admission.lua / deduct.lua | [README](scripts/redis/README.md) |
 | `web` | 外部 HTML 覆盖前端 | web/README 覆盖规则 | [README](web/README.md) |
 | `docs` | UML 与设计文档 | uml.svg | [README](docs/README.md) |
+| `docs/vulnerability-checklist.md` | v1.0 边缘漏洞清单（账务/协议/安全/运维四类，逐条对策+归属+测试） | tests/ 占位用例 | [清单](docs/vulnerability-checklist.md) |
 | `tests` | 跨层契约/越权/幂等测试位 | openapi.yaml / ports | [README](tests/README.md) |
 ## Docker 部署与一键安装
 

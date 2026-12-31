@@ -37,3 +37,10 @@ Anthropic 信封多加 code 字段须 SDK 实测；禁止 502 冒充余额不足
 **embed 与 web 覆盖关系**：`web_embed.go` 内嵌默认前端保证单文件可部署；部署目录存在外部 `web/` 时优先用外部目录（改 HTML 文字不重编后端），外部目录缺失/为空才回退内嵌版；覆盖只换静态资源，不影响 API 路由组。
 
 通用红线：禁止字符串拼接 SQL（参数化）、禁止浮点算钱（整数微元）、禁止静默丢弃协议字段（明确报错）、禁止密钥进仓库/日志/前端、禁止用 `||true`/catch 降级掩盖错误。改契约先改契约文件（`api/openapi.yaml` / `migrations/` / `ports`）再改实现。
+
+## 边缘漏洞清单（本模块相关）
+
+- [B2 刷写与首字节](../../../docs/vulnerability-checklist.md#b2)
+- [B3 错误信封重写脱敏](../../../docs/vulnerability-checklist.md#b3)
+- [C3 X-Forwarded-For 只信可信 CIDR](../../../docs/vulnerability-checklist.md#c3)
+- [C4 web/ symlink 穿越防护、禁目录浏览](../../../docs/vulnerability-checklist.md#c4)

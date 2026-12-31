@@ -38,3 +38,10 @@
 新后台任务先在本模块登记（名称、触发方式、退避、停止条件、幂等键），再经 ports 出站；禁止在 main/interfaces 里私自起 goroutine 跑定时逻辑；重试必须幂等（request_id），禁止重复扣费；探针禁止烧钱（限次限费、429 退避）。
 
 通用红线：禁止字符串拼接 SQL（参数化）、禁止浮点算钱（整数微元）、禁止静默丢弃协议字段（明确报错）、禁止密钥进仓库/日志/前端、禁止用 `||true`/catch 降级掩盖错误。改契约先改契约文件（`api/openapi.yaml` / `migrations/` / `ports`）再改实现。
+
+## 边缘漏洞清单（本模块相关）
+
+- [A2 Redis 扣减重试/余额重建](../../../docs/vulnerability-checklist.md#a2)
+- [A3 待结算队列回放](../../../docs/vulnerability-checklist.md#a3)
+- [D1 按月分区提前建+DEFAULT 兜底](../../../docs/vulnerability-checklist.md#d1)
+- [D3 429 不误熔断，探针限量恢复](../../../docs/vulnerability-checklist.md#d3)

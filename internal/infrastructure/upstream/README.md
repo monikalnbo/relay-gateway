@@ -32,3 +32,11 @@
 已输出后禁止静默拼接另一渠道内容；探针不能烧钱，429 退避。SSE 读流在本模块：把上游流切成事件片交 domain/protocol 纯映射，IO 类型禁止进入 domain；刷写在 interfaces/httpapi。
 
 通用红线：禁止字符串拼接 SQL（参数化）、禁止浮点算钱（整数微元）、禁止静默丢弃协议字段（明确报错）、禁止密钥进仓库/日志/前端、禁止用 `||true`/catch 降级掩盖错误。改契约先改契约文件（`api/openapi.yaml` / `migrations/` / `ports`）再改实现。
+
+## 边缘漏洞清单（本模块相关）
+
+- [B2 读流首字节判定执行](../../../docs/vulnerability-checklist.md#b2)
+- [B3 上游错误归类、原文不透传](../../../docs/vulnerability-checklist.md#b3)
+- [C5 Base URL SSRF/DNS 重绑定防护](../../../docs/vulnerability-checklist.md#c5)
+- [D2 连接超时与流式空闲超时分开](../../../docs/vulnerability-checklist.md#d2)
+- [D3 429 退避不熔断](../../../docs/vulnerability-checklist.md#d3)
