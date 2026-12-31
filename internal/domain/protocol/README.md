@@ -30,4 +30,6 @@
 
 无法可靠转换的字段明确报错，禁止静默丢弃；新协议先扩 Converter 与 OpenAPI。
 
+**IO 边界硬规则**：本模块只做纯结构体/事件切片的映射函数（输入结构体/字节切片 → 输出结构体/字节切片），禁止 `http.ResponseWriter`、`bufio.Reader`、`io.Reader/Writer` 等 IO 类型进入 domain，禁止在本模块读流、刷写、起协程。SSE 的读流在 `infrastructure/upstream`，刷写在 `interfaces/httpapi`，两者把切好的事件片交给本模块映射。
+
 通用红线：禁止字符串拼接 SQL（参数化）、禁止浮点算钱（整数微元）、禁止静默丢弃协议字段（明确报错）、禁止密钥进仓库/日志/前端、禁止用 `||true`/catch 降级掩盖错误。改契约先改契约文件（`api/openapi.yaml` / `migrations/` / `ports`）再改实现。

@@ -29,7 +29,7 @@
 | 层 | 目录 | 职责 |
 |---|---|---|
 | domain | `internal/domain/` | 纯逻辑零 IO：客户/令牌/分组/渠道/计费/协议聚合与值对象 |
-| application | `internal/application/` | 用例编排：网关调用、结算、充值、管理；只依赖 ports 接口 |
+| application | `internal/application/` | 用例编排：网关调用、结算、充值、管理、后台任务 worker；只依赖 ports 接口 |
 | infrastructure | `internal/infrastructure/` | PostgreSQL/Redis/上游 HTTP/密钥加密/日志/配置实现 |
 | interfaces | `internal/interfaces/` | HTTP 路由、控制台 API、内嵌前端 |
 | observability | `internal/observability/` | 健康检查、指标、审计 |
@@ -73,6 +73,7 @@
 | `internal/application/settlement` | PG 先落账→Redis 扣减结算 | ledger/settled_requests / deduct.lua | [README](internal/application/settlement/README.md) |
 | `internal/application/recharge` | 充值/赠送、欠费抵扣 | ledger 流水 | [README](internal/application/recharge/README.md) |
 | `internal/application/admin` | 客户/令牌/分组/渠道管理 | DDL / 审计 | [README](internal/application/admin/README.md) |
+| `internal/application/worker` | 后台任务：待结算重试/按月建分区/探针熔断恢复 | ports / migrations 分区 | [README](internal/application/worker/README.md) |
 | `internal/infrastructure` | 基础设施层总览（实现 ports） | ports.go | [README](internal/infrastructure/README.md) |
 | `internal/infrastructure/postgres` | PG 账本仓储、参数化 SQL、分区维护 | migrations/0001_init.sql | [README](internal/infrastructure/postgres/README.md) |
 | `internal/infrastructure/redis` | Redis 准入/扣减、AOF | scripts/redis/*.lua | [README](internal/infrastructure/redis/README.md) |
@@ -90,6 +91,7 @@
 | `scripts/redis` | Lua 准入/扣减脚本契约 | admission.lua / deduct.lua | [README](scripts/redis/README.md) |
 | `web` | 外部 HTML 覆盖前端 | web/README 覆盖规则 | [README](web/README.md) |
 | `docs` | UML 与设计文档 | uml.svg | [README](docs/README.md) |
+| `tests` | 跨层契约/越权/幂等测试位 | openapi.yaml / ports | [README](tests/README.md) |
 ## Docker 部署与一键安装
 
 部署在 Docker 内存储：`docker-compose.yml` 拉起 Go 服务 + PostgreSQL + Redis，

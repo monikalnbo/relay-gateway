@@ -4,6 +4,7 @@ package main
 import "log"
 
 func main() {
-	// TODO: config.Load -> postgres/redis/upstream/crypto -> application -> interfaces/httpapi
+	// TODO: config.Load -> postgres/redis/upstream/crypto -> application（含 worker 后台任务）-> interfaces/httpapi
+	// 禁止在此写定时任务/重试循环，后台任务归 internal/application/worker。
 	log.Println("relay-gateway skeleton: not implemented yet")
 }
