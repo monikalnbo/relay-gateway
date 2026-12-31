@@ -51,6 +51,45 @@
 
 状态：骨架。接口与目录已定，业务实现未开始。
 
+## 模块文档索引（不看 UML 顺着这里走）
+
+每个模块目录都有 README，统一写清：职责（干什么/不干什么）、对外契约文件、谁调用我/我调用谁/数据流向、依赖方向、状态、扩展与禁止事项。
+
+| 模块 | 职责 | 契约 | 文档 |
+|---|---|---|---|
+| `cmd/relay` | 组装注入、启动服务 | config.example.yaml / docker-compose.yml | [README](cmd/relay/README.md) |
+| `internal/domain` | 领域层总览（纯逻辑零 IO） | 子模块 README | [README](internal/domain/README.md) |
+| `internal/domain/customer` | 客户聚合、CanCall 欠费判定 | customer.go / customers 表 | [README](internal/domain/customer/README.md) |
+| `internal/domain/token` | 下游令牌、分组勾选、只存哈希 | token.go / tokens 表 | [README](internal/domain/token/README.md) |
+| `internal/domain/group` | 分组：模型/渠道池/倍率/并发 | group.go / groups 表 | [README](internal/domain/group/README.md) |
+| `internal/domain/channel` | 上游渠道聚合、身份保密 | channel.go / channels 表 | [README](internal/domain/channel/README.md) |
+| `internal/domain/billing` | usage 计价、欠费与断连结算规则 | billing.go Cost() | [README](internal/domain/billing/README.md) |
+| `internal/domain/protocol` | 三协议统一表示与转换边界 | protocol.go Converter / OpenAPI | [README](internal/domain/protocol/README.md) |
+| `internal/domain/money` | 整数微元金额值对象 | money.go / BIGINT / Lua 整数 | [README](internal/domain/money/README.md) |
+| `internal/domain/requestid` | 4组4位十六进制请求 ID | requestid.go / ledger 唯一键 | [README](internal/domain/requestid/README.md) |
+| `internal/application` | 应用层总览（用例编排） | ports 接口 | [README](internal/application/README.md) |
+| `internal/application/ports` | 出站端口契约面 | ports.go 四接口 | [README](internal/application/ports/README.md) |
+| `internal/application/gateway` | 网关调用全流程编排 | ports / OpenAPI 三入口 | [README](internal/application/gateway/README.md) |
+| `internal/application/settlement` | PG 先落账→Redis 扣减结算 | ledger/settled_requests / deduct.lua | [README](internal/application/settlement/README.md) |
+| `internal/application/recharge` | 充值/赠送、欠费抵扣 | ledger 流水 | [README](internal/application/recharge/README.md) |
+| `internal/application/admin` | 客户/令牌/分组/渠道管理 | DDL / 审计 | [README](internal/application/admin/README.md) |
+| `internal/infrastructure` | 基础设施层总览（实现 ports） | ports.go | [README](internal/infrastructure/README.md) |
+| `internal/infrastructure/postgres` | PG 账本仓储、参数化 SQL、分区维护 | migrations/0001_init.sql | [README](internal/infrastructure/postgres/README.md) |
+| `internal/infrastructure/redis` | Redis 准入/扣减、AOF | scripts/redis/*.lua | [README](internal/infrastructure/redis/README.md) |
+| `internal/infrastructure/upstream` | 上游流式转发、切渠道、探针 | ports.Upstream | [README](internal/infrastructure/upstream/README.md) |
+| `internal/infrastructure/crypto` | Master Key 自动解锁、密钥加密轮换 | 0400 密钥文件 / compose secret | [README](internal/infrastructure/crypto/README.md) |
+| `internal/infrastructure/logging` | 统一 JSON 日志、轮转 | module/request_id 字段约定 | [README](internal/infrastructure/logging/README.md) |
+| `internal/infrastructure/config` | YAML 配置加载校验 | config.example.yaml | [README](internal/infrastructure/config/README.md) |
+| `internal/interfaces` | 接口层总览（默认拒绝鉴权） | api/openapi.yaml | [README](internal/interfaces/README.md) |
+| `internal/interfaces/httpapi` | /anthropic/v1、/openai/v1 入口、官方信封 | OpenAPI / embed 前端 | [README](internal/interfaces/httpapi/README.md) |
+| `internal/interfaces/console` | 控制台余额/账单/令牌 API | OpenAPI /console/* | [README](internal/interfaces/console/README.md) |
+| `internal/observability` | 健康/指标/审计 | Health 类型 | [README](internal/observability/README.md) |
+| `internal/shared` | 跨层错误类型与校验 | shared.go | [README](internal/shared/README.md) |
+| `api` | OpenAPI 契约唯一事实源 | openapi.yaml | [README](api/README.md) |
+| `migrations` | DDL：流水不分区、调用记录按月分区 | 0001_init.sql | [README](migrations/README.md) |
+| `scripts/redis` | Lua 准入/扣减脚本契约 | admission.lua / deduct.lua | [README](scripts/redis/README.md) |
+| `web` | 外部 HTML 覆盖前端 | web/README 覆盖规则 | [README](web/README.md) |
+| `docs` | UML 与设计文档 | uml.svg | [README](docs/README.md) |
 ## Docker 部署与一键安装
 
 部署在 Docker 内存储：`docker-compose.yml` 拉起 Go 服务 + PostgreSQL + Redis，
