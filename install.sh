@@ -16,19 +16,26 @@ PORT="${PORT:-8080}"
 case "$PORT" in (*[!0-9]*|'') echo "端口必须是数字"; exit 1;; esac
 
 mkdir -p secrets
-if [ ! -f secrets/master.key ]; then
-  # 生成 Master Key 文件，权限 0400，服务启动自动读取解锁
-  head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > secrets/master.key
-  chmod 0400 secrets/master.key
-  echo "已生成 secrets/master.key（0400，请备份，丢失将无法解密上游密钥）"
+if [ -w secrets ]; then
+  chmod 0700 secrets
+  if [ ! -f secrets/master.key ]; then
+    # 生成 Master Key 文件，权限 0400，服务启动自动读取解锁
+    head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > secrets/master.key
+    chmod 0400 secrets/master.key
+    echo "已生成 secrets/master.key（0400，请备份，丢失将无法解密上游密钥）"
+  fi
+  # 与 Dockerfile 内 UID 10001 对齐，支持后续 Master Key 安全原子轮换
+  chown -R 10001:10001 secrets 2>/dev/null || sudo chown -R 10001:10001 secrets 2>/dev/null || docker run --rm -v "$(pwd)/secrets:/s" alpine:3.20 chown -R 10001:10001 /s
 fi
+
 if [ ! -f .env ]; then
   PG_PW="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-  printf 'RELAY_BIND_IP=%s\nRELAY_PORT=%s\nRELAY_PG_PASSWORD=%s\n' "$BIND_IP" "$PORT" "$PG_PW" > .env
+  ADMIN_PW="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  printf 'RELAY_BIND_IP=%s\nRELAY_PORT=%s\nRELAY_PG_PASSWORD=%s\nRELAY_ADMIN_PASSWORD=%s\n' "$BIND_IP" "$PORT" "$PG_PW" "$ADMIN_PW" > .env
   chmod 0600 .env
-  echo "已生成 .env（0600，含数据库密码，勿提交仓库）"
+  echo "已生成 .env（0600，含数据库密码与初始管理员密码，勿提交仓库）"
+  echo "初始管理员账号: admin  初始密码已写入 .env 中的 RELAY_ADMIN_PASSWORD"
 else
-  # 更新绑定 IP/端口，保留已有密码
   sed -i "s/^RELAY_BIND_IP=.*/RELAY_BIND_IP=$BIND_IP/; s/^RELAY_PORT=.*/RELAY_PORT=$PORT/" .env
 fi
 [ -f config.yaml ] || cp config.example.yaml config.yaml
@@ -36,10 +43,10 @@ fi
 echo "拉起服务（自动重启 unless-stopped）..."
 docker compose up -d --build
 
-echo "健康检查 http://$BIND_IP:$PORT/ ..."
+echo "健康检查 http://$BIND_IP:$PORT/readyz ..."
 for i in $(seq 1 30); do
-  if curl -fsS -o /dev/null "http://$BIND_IP:$PORT/" 2>/dev/null; then
-    echo "OK：http://$BIND_IP:$PORT/ 已响应"
+  if curl -fsS -o /dev/null "http://$BIND_IP:$PORT/readyz" 2>/dev/null; then
+    echo "OK：http://$BIND_IP:$PORT/ 已就绪"
     exit 0
   fi
   sleep 2

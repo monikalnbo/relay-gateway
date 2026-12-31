@@ -1,4 +1,4 @@
-# Docker 内存储：PG/Redis/外部 web 目录数据卷持久化，自动拉起。
+# Docker 内存储：PG/Redis/待结算队列/密钥目录/外部 web 目录数据卷持久化，自动拉起。
 # 绑定 IP/端口由 install.sh 写入 .env（RELAY_BIND_IP / RELAY_PORT），默认只绑本机回环。
 services:
   relay:
@@ -9,10 +9,12 @@ services:
     environment:
       RELAY_PG_DSN: "postgres://relay:${RELAY_PG_PASSWORD:?set in .env}@postgres:5432/relay?sslmode=disable"
       RELAY_REDIS_ADDR: "redis:6379"
+      RELAY_ADMIN_PASSWORD: "${RELAY_ADMIN_PASSWORD:-}"
     volumes:
-      - ./web:/app/web:ro                 # 外部 HTML 覆盖，改文字不重编
+      - ./web:/app/web:ro                                 # 外部 HTML 覆盖，改文字不重编
       - ./config.yaml:/app/config.yaml:ro
-      - ./secrets/master.key:/run/secrets/master.key:ro  # 0400，自动解锁
+      - ./secrets:/run/secrets                            # 目录挂载支持 Master Key 原子轮换重写（0700/0400）
+      - queuedata:/var/lib/relay-gateway/queue            # A3: 待结算队列持久化卷
     depends_on:
       postgres:
         condition: service_healthy
@@ -27,7 +29,7 @@ services:
       POSTGRES_USER: relay
       POSTGRES_PASSWORD: "${RELAY_PG_PASSWORD:?set in .env}"
     volumes:
-      - pgdata:/var/lib/postgresql/data   # 账本持久化
+      - pgdata:/var/lib/postgresql/data                   # 账本持久化
       - ./migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U relay -d relay"]
@@ -38,7 +40,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]  # AOF 持久化
+    command: ["redis-server", "--appendonly", "yes"]      # AOF 持久化
     volumes:
       - redisdata:/data
     healthcheck:
@@ -50,3 +52,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  queuedata:

@@ -1,15 +1,49 @@
-# YAML 配置示例。密钥绝不写进本文件：Master Key 走 0400 密钥文件 / systemd credential / 容器 secret。
+# YAML 配置示例。密钥绝不写进本文件：Master Key 走 0400 密钥文件 / 容器 secret。
 server:
   listen: ":8080"
-  web_dir: "web"          # 外部 HTML 覆盖目录，存在则优先于内嵌前端
+  web_dir: "web"                              # 外部 HTML 覆盖目录，存在且非空则优先于内嵌前端
+  trusted_proxies:                            # C3: 显式列出可信反代 CIDR；禁止 0.0.0.0/0
+    - "127.0.0.1/32"
+    - "::1/128"
+  session_ttl_hours: 24
+  cookie_secure: false                        # 生产 HTTPS 反代后请设为 true
+  max_body_bytes: 10485760                    # 10 MiB
+
 postgres:
-  dsn_env: "RELAY_PG_DSN" # 连接串从环境变量读，不落配置文件
+  dsn_env: "RELAY_PG_DSN"                     # 连接串从环境变量读，不落配置文件
+  max_open_conns: 25
+  max_idle_conns: 5
+
 redis:
   addr_env: "RELAY_REDIS_ADDR"
+  password_env: "RELAY_REDIS_PASSWORD"        # 可选
+  db: 0
+  settled_ttl_seconds: 86400
+
 master_key:
-  file: "/etc/relay-gateway/master.key"  # 权限 0400，启动自动读取解锁（无人值守）
+  file: "/run/secrets/master.key"             # 权限 0400，启动自动读取解锁（与 docker-compose 一致）
+
+admin:
+  bootstrap_name: "admin"                     # 首次空库自动创建管理员
+  bootstrap_password_env: "RELAY_ADMIN_PASSWORD"
+
 billing:
-  signup_gift_micro: 100000   # 初始赠送 0.1 元 = 100000 微元
+  signup_gift_micro: 100000                   # 初始赠送 0.1 元 = 100000 微元
+  default_max_tokens: 4096                    # A1: 未传 max_tokens 时按此默认上限预估
+  disconnect_output_bytes_per_token: 2        # A4: 保守估算（每 2 字节按 1 token 计，宁高勿低）
+
+upstream:
+  connect_timeout_seconds: 15                 # D2: 建连/首响应头超时
+  stream_idle_timeout_seconds: 60             # D2: 流式相邻 chunk 空闲超时
+  allow_insecure_local: false                 # C5: 仅本地调试/测试允许 http://127.0.0.1，生产必须 false
+  circuit_failure_threshold: 5                # D3: 连续真故障（非 429）阈值
+  circuit_cooldown_seconds: 30                # D3: 熔断冷却时长
+
+queue:
+  dir: "/var/lib/relay-gateway/queue"         # A3: 必须挂载 Docker 命名卷
+  max_pending: 1000                           # 积压超阈值暂停新计费调用并告警
+  retry_interval_seconds: 5
+
 logging:
   format: json
   rotate_max_mb: 100
