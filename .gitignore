@@ -1,0 +1,10 @@
+/relay-gateway
+*.key
+master.key
+config.yaml
+.env
+web/dist/
+
+.env
+secrets/
+config.yaml

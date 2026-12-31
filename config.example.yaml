@@ -1,0 +1,16 @@
+# YAML 配置示例。密钥绝不写进本文件：Master Key 走 0400 密钥文件 / systemd credential / 容器 secret。
+server:
+  listen: ":8080"
+  web_dir: "web"          # 外部 HTML 覆盖目录，存在则优先于内嵌前端
+postgres:
+  dsn_env: "RELAY_PG_DSN" # 连接串从环境变量读，不落配置文件
+redis:
+  addr_env: "RELAY_REDIS_ADDR"
+master_key:
+  file: "/etc/relay-gateway/master.key"  # 权限 0400，启动自动读取解锁（无人值守）
+billing:
+  signup_gift_micro: 100000   # 初始赠送 0.1 元 = 100000 微元
+logging:
+  format: json
+  rotate_max_mb: 100
+  rotate_keep_days: 30

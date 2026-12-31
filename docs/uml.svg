@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2600 1900" font-family="Noto Sans CJK SC, sans-serif">
+<rect width="2600" height="1900" fill="#18181b"/>
+<text x="80" y="55" font-size="42" font-weight="bold" fill="#f4f4f5">relay-gateway DDD 模块关系图</text>
+<defs>
+<marker id="a-call" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 z" fill="#22d3ee"/></marker>
+<marker id="a-data" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 z" fill="#fb923c"/></marker>
+<marker id="a-dep" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 z" fill="#a1a1aa"/></marker>
+</defs>
+<rect x="40" y="270" width="2520" height="160" rx="18" fill="#ffffff" opacity="0.04"/>
+<text x="70" y="260" font-size="24" fill="#71717a" text-anchor="start">interfaces</text>
+<rect x="40" y="490" width="2520" height="160" rx="18" fill="#ffffff" opacity="0.04"/>
+<text x="70" y="480" font-size="24" fill="#71717a" text-anchor="start">application</text>
+<rect x="40" y="720" width="2520" height="150" rx="18" fill="#ffffff" opacity="0.04"/>
+<text x="70" y="710" font-size="24" fill="#71717a" text-anchor="start">domain（纯逻辑零 IO）</text>
+<rect x="40" y="950" width="2520" height="160" rx="18" fill="#ffffff" opacity="0.04"/>
+<text x="70" y="940" font-size="24" fill="#71717a" text-anchor="start">infrastructure</text>
+<rect x="40" y="1180" width="2520" height="150" rx="18" fill="#ffffff" opacity="0.04"/>
+<text x="70" y="1170" font-size="24" fill="#71717a" text-anchor="start">运行支撑 / 外部存储</text>
+<path d="M230.0,180 C230.0,240.0 290.0,240.0 290.0,300" fill="none" stroke="#22d3ee" stroke-width="4" stroke-dasharray="" marker-end="url(#a-call)" opacity="0.9"/>
+<rect x="123.0" y="223.0" width="94" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="170.0" y="246.0" font-size="21" fill="#22d3ee" text-anchor="middle">API 调用</text>
+<path d="M630.0,180 C630.0,240.0 790.0,240.0 790.0,300" fill="none" stroke="#22d3ee" stroke-width="4" stroke-dasharray="" marker-end="url(#a-call)" opacity="0.9"/>
+<rect x="686.0" y="223.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="720.0" y="246.0" font-size="21" fill="#22d3ee" text-anchor="middle">管理操作</text>
+<path d="M1050.0,180 C1050.0,240.0 790.0,240.0 790.0,300" fill="none" stroke="#fb923c" stroke-width="6" stroke-dasharray="" marker-end="url(#a-data)" opacity="0.9"/>
+<rect x="907.0" y="223.0" width="146" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="980.0" y="246.0" font-size="21" fill="#fb923c" text-anchor="middle">余额/账单 JSON</text>
+<path d="M290.0,400 C290.0,460.0 260.0,460.0 260.0,520" fill="none" stroke="#22d3ee" stroke-width="4" stroke-dasharray="" marker-end="url(#a-call)" opacity="0.9"/>
+<rect x="161.0" y="443.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="195.0" y="466.0" font-size="21" fill="#22d3ee" text-anchor="middle">调用用例</text>
+<path d="M790.0,400 C790.0,460.0 1120.0,460.0 1120.0,520" fill="none" stroke="#22d3ee" stroke-width="4" stroke-dasharray="" marker-end="url(#a-call)" opacity="0.9"/>
+<rect x="894.0" y="473.0" width="42" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="915.0" y="496.0" font-size="21" fill="#22d3ee" text-anchor="middle">充值</text>
+<path d="M1000,350.0 C1000,435.0 1520.0,435.0 1520.0,520" fill="none" stroke="#22d3ee" stroke-width="4" stroke-dasharray="" marker-end="url(#a-call)" opacity="0.9"/>
+<rect x="1266.0" y="378.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1300.0" y="401.0" font-size="21" fill="#22d3ee" text-anchor="middle">管理用例</text>
+<path d="M440,570.0 C440,570.0 520,570.0 520,570.0" fill="none" stroke="#22d3ee" stroke-width="4" stroke-dasharray="" marker-end="url(#a-call)" opacity="0.9"/>
+<rect x="420.0" y="495.0" width="120" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="480.0" y="518.0" font-size="21" fill="#22d3ee" text-anchor="middle">usage 结算</text>
+<path d="M260.0,520 C260.0,520.0 1970.0,520.0 1970.0,520" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1081.0" y="433.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1115.0" y="456.0" font-size="21" fill="#a1a1aa" text-anchor="middle">依赖接口</text>
+<path d="M700.0,520 C700.0,570.0 1970.0,570.0 1970.0,620" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1361.0" y="478.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1395.0" y="501.0" font-size="21" fill="#a1a1aa" text-anchor="middle">依赖接口</text>
+<path d="M1120.0,520 C1120.0,570.0 1970.0,570.0 1970.0,620" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1404.0" y="648.0" width="42" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1425.0" y="671.0" font-size="21" fill="#a1a1aa" text-anchor="middle">依赖</text>
+<path d="M1680,570.0 C1680,595.0 1970.0,595.0 1970.0,620" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1804.0" y="663.0" width="42" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1825.0" y="686.0" font-size="21" fill="#a1a1aa" text-anchor="middle">依赖</text>
+<path d="M260.0,620 C260.0,685.0 220.0,685.0 220.0,750" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="97.0" y="668.0" width="146" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="170.0" y="691.0" font-size="21" fill="#a1a1aa" text-anchor="middle">CanCall 规则</text>
+<path d="M260.0,620 C260.0,685.0 540.0,685.0 540.0,750" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="376.5" y="693.0" width="107" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="430.0" y="716.0" font-size="21" fill="#a1a1aa" text-anchor="middle">令牌/分组校验</text>
+<path d="M260.0,620 C260.0,685.0 1820.0,685.0 1820.0,750" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1186.0" y="728.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1220.0" y="751.0" font-size="21" fill="#a1a1aa" text-anchor="middle">协议转换</text>
+<path d="M700.0,620 C700.0,685.0 1500.0,685.0 1500.0,750" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1126.0" y="688.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1160.0" y="711.0" font-size="21" fill="#a1a1aa" text-anchor="middle">计价规则</text>
+<path d="M1640,795.0 C1640,795.0 2000,795.0 2000,795.0" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1799.0" y="754.0" width="42" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1820.0" y="777.0" font-size="21" fill="#a1a1aa" text-anchor="middle">微元</text>
+<path d="M220.0,840 C220.0,840.0 2120.0,840.0 2120.0,840" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1109.0" y="878.0" width="42" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1130.0" y="901.0" font-size="21" fill="#a1a1aa" text-anchor="middle">余额</text>
+<path d="M680,795.0 C680,795.0 720,795.0 720,795.0" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="666.0" y="754.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="700.0" y="777.0" font-size="21" fill="#a1a1aa" text-anchor="middle">勾选分组</text>
+<path d="M1000,795.0 C1000,795.0 1040,795.0 1040,795.0" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="992.5" y="754.0" width="55" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1020.0" y="777.0" font-size="21" fill="#a1a1aa" text-anchor="middle">渠道池</text>
+<path d="M1320,795.0 C1320,795.0 1680,795.0 1680,795.0" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1466.0" y="754.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1500.0" y="777.0" font-size="21" fill="#a1a1aa" text-anchor="middle">协议类型</text>
+<path d="M880,570.0 C880,660.0 2410.0,660.0 2410.0,750" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="2047.5" y="658.0" width="55" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="2075.0" y="681.0" font-size="21" fill="#a1a1aa" text-anchor="middle">幂等键</text>
+<path d="M1970.0,620 C1970.0,800.0 260.0,800.0 260.0,980" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="921.0" y="843.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="955.0" y="866.0" font-size="21" fill="#a1a1aa" text-anchor="middle">实现接口</text>
+<path d="M1970.0,620 C1970.0,800.0 700.0,800.0 700.0,980" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1241.0" y="863.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1275.0" y="886.0" font-size="21" fill="#a1a1aa" text-anchor="middle">实现接口</text>
+<path d="M1970.0,620 C1970.0,800.0 1140.0,800.0 1140.0,980" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1581.0" y="843.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1615.0" y="866.0" font-size="21" fill="#a1a1aa" text-anchor="middle">实现接口</text>
+<path d="M260.0,1080 C260.0,1145.0 260.0,1145.0 260.0,1210" fill="none" stroke="#fb923c" stroke-width="6" stroke-dasharray="" marker-end="url(#a-data)" opacity="0.9"/>
+<rect x="149.5" y="1128.0" width="81" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="190.0" y="1151.0" font-size="21" fill="#fb923c" text-anchor="middle">流水先落账</text>
+<path d="M700.0,1080 C700.0,1145.0 700.0,1145.0 700.0,1210" fill="none" stroke="#fb923c" stroke-width="6" stroke-dasharray="" marker-end="url(#a-data)" opacity="0.9"/>
+<rect x="606.0" y="1128.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="640.0" y="1151.0" font-size="21" fill="#fb923c" text-anchor="middle">实时余额</text>
+<path d="M1140.0,980 C1140.0,580.0 2260.0,580.0 2260.0,180" fill="none" stroke="#fb923c" stroke-width="6" stroke-dasharray="" marker-end="url(#a-data)" opacity="0.9"/>
+<rect x="1847.0" y="443.0" width="146" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1920.0" y="466.0" font-size="21" fill="#fb923c" text-anchor="middle">流式请求/usage</text>
+<path d="M1400,1030.0 C1400,1030.0 1320,1030.0 1320,1030.0" fill="none" stroke="#22d3ee" stroke-width="4" stroke-dasharray="" marker-end="url(#a-call)" opacity="0.9"/>
+<rect x="1313.0" y="971.0" width="94" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1360.0" y="994.0" font-size="21" fill="#22d3ee" text-anchor="middle">内存解密密钥</text>
+<path d="M2390.0,1080 C2390.0,1080.0 1580.0,1080.0 1580.0,1080" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1938.0" y="1118.0" width="94" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1985.0" y="1141.0" font-size="21" fill="#a1a1aa" text-anchor="middle">密钥文件路径</text>
+<path d="M2000.0,1080 C2000.0,1145.0 1170.0,1145.0 1170.0,1210" fill="none" stroke="#fb923c" stroke-width="6" stroke-dasharray="" marker-end="url(#a-data)" opacity="0.9"/>
+<rect x="1504.5" y="1158.0" width="81" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1545.0" y="1181.0" font-size="21" fill="#fb923c" text-anchor="middle">结构化日志</text>
+<path d="M1860,1255.0 C1860,1255.0 1780,1255.0 1780,1255.0" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1786.0" y="1210.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1820.0" y="1233.0" font-size="21" fill="#a1a1aa" text-anchor="middle">组装注入</text>
+<path d="M2070.0,1210 C2070.0,1145.0 2390.0,1145.0 2390.0,1080" fill="none" stroke="#22d3ee" stroke-width="4" stroke-dasharray="" marker-end="url(#a-call)" opacity="0.9"/>
+<rect x="2322.5" y="1128.0" width="55" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="2350.0" y="1151.0" font-size="21" fill="#22d3ee" text-anchor="middle">读配置</text>
+<path d="M1520.0,620 C1520.0,685.0 1180.0,685.0 1180.0,750" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="1276.0" y="688.0" width="68" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="1310.0" y="711.0" font-size="21" fill="#a1a1aa" text-anchor="middle">渠道管理</text>
+<path d="M1120.0,620 C1120.0,685.0 220.0,685.0 220.0,750" fill="none" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7" marker-end="url(#a-dep)" opacity="0.9"/>
+<rect x="462.5" y="708.0" width="55" height="32" rx="8" fill="#18181b" opacity="0.92"/>
+<text x="490.0" y="731.0" font-size="21" fill="#a1a1aa" text-anchor="middle">抵欠费</text>
+<rect x="80" y="90" width="300" height="90" rx="16" fill="#3f3f46" stroke="#52525b" stroke-width="2"/>
+<text x="230.0" y="130" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">下游客户</text>
+<text x="230.0" y="162" font-size="21" fill="#d4d4d8" text-anchor="middle">SDK / Agent</text>
+<rect x="480" y="90" width="300" height="90" rx="16" fill="#3f3f46" stroke="#52525b" stroke-width="2"/>
+<text x="630.0" y="130" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">管理员</text>
+<text x="630.0" y="162" font-size="21" fill="#d4d4d8" text-anchor="middle">公司运维</text>
+<rect x="880" y="90" width="340" height="90" rx="16" fill="#155e75" stroke="#52525b" stroke-width="2"/>
+<text x="1050.0" y="130" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">web/ 前端</text>
+<text x="1050.0" y="162" font-size="21" fill="#d4d4d8" text-anchor="middle">Preact+HTML 外部覆盖</text>
+<rect x="2050" y="90" width="420" height="90" rx="16" fill="#7c2d12" stroke="#52525b" stroke-width="2"/>
+<text x="2260.0" y="130" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">上游渠道</text>
+<text x="2260.0" y="162" font-size="21" fill="#d4d4d8" text-anchor="middle">Anthropic / OpenAI 等</text>
+<rect x="80" y="300" width="420" height="100" rx="16" fill="#155e75" stroke="#52525b" stroke-width="2"/>
+<text x="290.0" y="340" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">interfaces/httpapi</text>
+<text x="290.0" y="372" font-size="21" fill="#d4d4d8" text-anchor="middle">/anthropic/v1 · /openai/v1</text>
+<rect x="580" y="300" width="420" height="100" rx="16" fill="#155e75" stroke="#52525b" stroke-width="2"/>
+<text x="790.0" y="340" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">interfaces/console</text>
+<text x="790.0" y="372" font-size="21" fill="#d4d4d8" text-anchor="middle">余额 · 账单 · 令牌管理</text>
+<rect x="80" y="520" width="360" height="100" rx="16" fill="#365314" stroke="#52525b" stroke-width="2"/>
+<text x="260.0" y="560" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">application/gateway</text>
+<text x="260.0" y="592" font-size="21" fill="#d4d4d8" text-anchor="middle">鉴权→准入→选渠道→转发</text>
+<rect x="520" y="520" width="360" height="100" rx="16" fill="#365314" stroke="#52525b" stroke-width="2"/>
+<text x="700.0" y="560" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">application/settlement</text>
+<text x="700.0" y="592" font-size="21" fill="#d4d4d8" text-anchor="middle">PG 先落账→Redis 扣减</text>
+<rect x="960" y="520" width="320" height="100" rx="16" fill="#365314" stroke="#52525b" stroke-width="2"/>
+<text x="1120.0" y="560" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">application/recharge</text>
+<text x="1120.0" y="592" font-size="21" fill="#d4d4d8" text-anchor="middle">充值/赠送/抵欠费</text>
+<rect x="1360" y="520" width="320" height="100" rx="16" fill="#365314" stroke="#52525b" stroke-width="2"/>
+<text x="1520.0" y="560" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">application/admin</text>
+<text x="1520.0" y="592" font-size="21" fill="#d4d4d8" text-anchor="middle">客户/分组/渠道管理</text>
+<rect x="1760" y="520" width="420" height="100" rx="16" fill="#3b0764" stroke="#52525b" stroke-width="2"/>
+<text x="1970.0" y="560" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">application/ports</text>
+<text x="1970.0" y="592" font-size="21" fill="#d4d4d8" text-anchor="middle">仓储/准入/上游 接口</text>
+<rect x="80" y="750" width="280" height="90" rx="16" fill="#713f12" stroke="#52525b" stroke-width="2"/>
+<text x="220.0" y="790" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">domain/customer</text>
+<text x="220.0" y="822" font-size="21" fill="#d4d4d8" text-anchor="middle">状态·余额·可调用</text>
+<rect x="400" y="750" width="280" height="90" rx="16" fill="#713f12" stroke="#52525b" stroke-width="2"/>
+<text x="540.0" y="790" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">domain/token</text>
+<text x="540.0" y="822" font-size="21" fill="#d4d4d8" text-anchor="middle">一人一 key·勾分组</text>
+<rect x="720" y="750" width="280" height="90" rx="16" fill="#713f12" stroke="#52525b" stroke-width="2"/>
+<text x="860.0" y="790" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">domain/group</text>
+<text x="860.0" y="822" font-size="21" fill="#d4d4d8" text-anchor="middle">模型·渠道池·倍率</text>
+<rect x="1040" y="750" width="280" height="90" rx="16" fill="#713f12" stroke="#52525b" stroke-width="2"/>
+<text x="1180.0" y="790" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">domain/channel</text>
+<text x="1180.0" y="822" font-size="21" fill="#d4d4d8" text-anchor="middle">协议·费率·健康</text>
+<rect x="1360" y="750" width="280" height="90" rx="16" fill="#713f12" stroke="#52525b" stroke-width="2"/>
+<text x="1500.0" y="790" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">domain/billing</text>
+<text x="1500.0" y="822" font-size="21" fill="#d4d4d8" text-anchor="middle">usage 计价·欠费判定</text>
+<rect x="1680" y="750" width="280" height="90" rx="16" fill="#713f12" stroke="#52525b" stroke-width="2"/>
+<text x="1820.0" y="790" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">domain/protocol</text>
+<text x="1820.0" y="822" font-size="21" fill="#d4d4d8" text-anchor="middle">Chat↔Messages 转换</text>
+<rect x="2000" y="750" width="240" height="90" rx="16" fill="#713f12" stroke="#52525b" stroke-width="2"/>
+<text x="2120.0" y="790" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">domain/money</text>
+<text x="2120.0" y="822" font-size="21" fill="#d4d4d8" text-anchor="middle">整数微元</text>
+<rect x="2280" y="750" width="260" height="90" rx="16" fill="#713f12" stroke="#52525b" stroke-width="2"/>
+<text x="2410.0" y="790" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">domain/requestid</text>
+<text x="2410.0" y="822" font-size="21" fill="#d4d4d8" text-anchor="middle">4组4位十六进制</text>
+<rect x="80" y="980" width="360" height="100" rx="16" fill="#1e3a8a" stroke="#52525b" stroke-width="2"/>
+<text x="260.0" y="1020" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">infrastructure/postgres</text>
+<text x="260.0" y="1052" font-size="21" fill="#d4d4d8" text-anchor="middle">参数化SQL·短事务</text>
+<rect x="520" y="980" width="360" height="100" rx="16" fill="#1e3a8a" stroke="#52525b" stroke-width="2"/>
+<text x="700.0" y="1020" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">infrastructure/redis</text>
+<text x="700.0" y="1052" font-size="21" fill="#d4d4d8" text-anchor="middle">Lua 准入/扣减</text>
+<rect x="960" y="980" width="360" height="100" rx="16" fill="#1e3a8a" stroke="#52525b" stroke-width="2"/>
+<text x="1140.0" y="1020" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">infrastructure/upstream</text>
+<text x="1140.0" y="1052" font-size="21" fill="#d4d4d8" text-anchor="middle">流式转发·切渠道</text>
+<rect x="1400" y="980" width="360" height="100" rx="16" fill="#1e3a8a" stroke="#52525b" stroke-width="2"/>
+<text x="1580.0" y="1020" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">infrastructure/crypto</text>
+<text x="1580.0" y="1052" font-size="21" fill="#d4d4d8" text-anchor="middle">Master Key 自动解锁</text>
+<rect x="1840" y="980" width="320" height="100" rx="16" fill="#1e3a8a" stroke="#52525b" stroke-width="2"/>
+<text x="2000.0" y="1020" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">infrastructure/logging</text>
+<text x="2000.0" y="1052" font-size="21" fill="#d4d4d8" text-anchor="middle">JSON 日志·轮转</text>
+<rect x="2240" y="980" width="300" height="100" rx="16" fill="#1e3a8a" stroke="#52525b" stroke-width="2"/>
+<text x="2390.0" y="1020" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">infrastructure/config</text>
+<text x="2390.0" y="1052" font-size="21" fill="#d4d4d8" text-anchor="middle">YAML·密钥不进配置</text>
+<rect x="80" y="1210" width="360" height="90" rx="16" fill="#111827" stroke="#52525b" stroke-width="2"/>
+<text x="260.0" y="1250" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">PostgreSQL</text>
+<text x="260.0" y="1282" font-size="21" fill="#d4d4d8" text-anchor="middle">账本·流水·按月分区</text>
+<rect x="520" y="1210" width="360" height="90" rx="16" fill="#111827" stroke="#52525b" stroke-width="2"/>
+<text x="700.0" y="1250" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">Redis</text>
+<text x="700.0" y="1282" font-size="21" fill="#d4d4d8" text-anchor="middle">实时余额·并发·限流</text>
+<rect x="960" y="1210" width="420" height="90" rx="16" fill="#374151" stroke="#52525b" stroke-width="2"/>
+<text x="1170.0" y="1250" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">observability</text>
+<text x="1170.0" y="1282" font-size="21" fill="#d4d4d8" text-anchor="middle">健康·指标·审计</text>
+<rect x="1460" y="1210" width="320" height="90" rx="16" fill="#374151" stroke="#52525b" stroke-width="2"/>
+<text x="1620.0" y="1250" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">shared</text>
+<text x="1620.0" y="1282" font-size="21" fill="#d4d4d8" text-anchor="middle">错误类型·校验</text>
+<rect x="1860" y="1210" width="420" height="90" rx="16" fill="#374151" stroke="#52525b" stroke-width="2"/>
+<text x="2070.0" y="1250" font-size="27" font-weight="bold" fill="#fafafa" text-anchor="middle">cmd/relay</text>
+<text x="2070.0" y="1282" font-size="21" fill="#d4d4d8" text-anchor="middle">组装注入·启动</text>
+<text x="80" y="1400" font-size="30" font-weight="bold" fill="#f4f4f5">图例</text>
+<line x1="80" y1="1445" x2="190" y2="1445" stroke="#22d3ee" stroke-width="4" stroke-dasharray=""/>
+<text x="210" y="1453" font-size="24" fill="#e4e4e7">调用</text>
+<line x1="500" y1="1445" x2="610" y2="1445" stroke="#fb923c" stroke-width="6" stroke-dasharray=""/>
+<text x="630" y="1453" font-size="24" fill="#e4e4e7">数据流</text>
+<line x1="920" y1="1445" x2="1030" y2="1445" stroke="#a1a1aa" stroke-width="3" stroke-dasharray="8,7"/>
+<text x="1050" y="1453" font-size="24" fill="#e4e4e7">依赖（向内）</text>
+<text x="80" y="1530" font-size="30" font-weight="bold" fill="#f4f4f5">一次调用的顺序</text>
+<text x="80" y="1585" font-size="24" fill="#d4d4d8">1 客户带 key 请求 /anthropic/v1 或 /openai/v1</text>
+<text x="930" y="1585" font-size="24" fill="#d4d4d8">2 httpapi 鉴权（默认拒绝）+ 生成 request_id</text>
+<text x="1780" y="1585" font-size="24" fill="#d4d4d8">3 gateway 查 Redis 准入：余额&gt;=0、并发未满</text>
+<text x="80" y="1647" font-size="24" fill="#d4d4d8">4 按分组选渠道，协议转换（Responses 透传）</text>
+<text x="930" y="1647" font-size="24" fill="#d4d4d8">5 upstream 流式转发，首字节前可切渠道</text>
+<text x="1780" y="1647" font-size="24" fill="#d4d4d8">6 拿到 usage，billing 整数微元计价</text>
+<text x="80" y="1709" font-size="24" fill="#d4d4d8">7 settlement 先写 PG 流水（request_id 幂等）</text>
+<text x="930" y="1709" font-size="24" fill="#d4d4d8">8 再扣 Redis 实时余额，欠费则下轮 402 止损</text>
+<text x="1780" y="1709" font-size="24" fill="#d4d4d8">9 call_records 记元数据+IP，日志带 request_id</text>
+</svg>

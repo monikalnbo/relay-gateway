@@ -1,0 +1,60 @@
+openapi: 3.0.3
+info:
+  title: relay-gateway
+  version: 0.1.0-skeleton
+  description: >
+    固定客户邀请制中转站契约骨架。协议入口由用户按 URL 选择；
+    余额不足返回 402 并按入口协议封装官方 error 信封；
+    所有响应带 x-request-id（4 组 4 位十六进制）。
+paths:
+  /anthropic/v1/messages:
+    post:
+      summary: Anthropic Messages 入口
+      responses:
+        '200': { description: 成功（可流式） }
+        '402': { description: 余额不足，Anthropic error 信封 }
+        '529': { description: 服务器繁忙，overloaded_error 信封 }
+  /openai/v1/chat/completions:
+    post:
+      summary: OpenAI Chat Completions 入口
+      responses:
+        '200': { description: 成功（可流式） }
+        '402': { description: 余额不足，OpenAI error 信封 }
+        '429': { description: 服务器繁忙/限流，rate_limit_error 信封 }
+  /openai/v1/responses:
+    post:
+      summary: OpenAI Responses 入口（v1 同协议透传）
+      responses:
+        '200': { description: 成功 }
+        '402': { description: 余额不足，OpenAI error 信封 }
+  /console/balance:
+    get:
+      summary: 实时余额（Redis）
+      responses: { '200': { description: 余额微元与格式化金额 } }
+  /console/bills:
+    get:
+      summary: 账单明细（PostgreSQL 流水+调用元数据）
+      responses: { '200': { description: 逐笔明细 } }
+components:
+  schemas:
+    AnthropicError:
+      type: object
+      properties:
+        type: { type: string, example: error }
+        error:
+          type: object
+          properties:
+            type: { type: string, example: permission_error }
+            message: { type: string, example: 余额不足，请充值后重试 }
+            # code 字段需 SDK 实测反序列化，严格客户端触发异常则去掉
+            code: { type: string, example: insufficient_balance }
+    OpenAIError:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            message: { type: string, example: 余额不足，请充值后重试 }
+            type: { type: string, example: insufficient_quota }
+            param: { nullable: true }
+            code: { type: string, example: insufficient_balance }

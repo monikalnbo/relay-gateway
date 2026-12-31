@@ -1,0 +1,52 @@
+# Docker 内存储：PG/Redis/外部 web 目录数据卷持久化，自动拉起。
+# 绑定 IP/端口由 install.sh 写入 .env（RELAY_BIND_IP / RELAY_PORT），默认只绑本机回环。
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${RELAY_BIND_IP:-127.0.0.1}:${RELAY_PORT:-8080}:8080"
+    environment:
+      RELAY_PG_DSN: "postgres://relay:${RELAY_PG_PASSWORD:?set in .env}@postgres:5432/relay?sslmode=disable"
+      RELAY_REDIS_ADDR: "redis:6379"
+    volumes:
+      - ./web:/app/web:ro                 # 外部 HTML 覆盖，改文字不重编
+      - ./config.yaml:/app/config.yaml:ro
+      - ./secrets/master.key:/run/secrets/master.key:ro  # 0400，自动解锁
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: relay
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: "${RELAY_PG_PASSWORD:?set in .env}"
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # 账本持久化
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relay -d relay"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]  # AOF 持久化
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  pgdata:
+  redisdata:
