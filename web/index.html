@@ -1,1 +1,1324 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>relay-gateway</title><body>外部 HTML 覆盖占位。改这里的文字即可。</body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>relay-gateway 统筹管理台</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-alt: #f0f2f5;
+      --border: #dfe3e8;
+      --text: #1b222c;
+      --muted: #5c6776;
+      --accent: #1d4ed8;
+      --accent-hover: #1e40af;
+      --danger: #b91c1c;
+      --ok: #15803d;
+      --warn: #b45309;
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1318;
+        --surface: #171c24;
+        --surface-alt: #1f2631;
+        --border: #2a3342;
+        --text: #e6ebf2;
+        --muted: #98a3b3;
+        --accent: #60a5fa;
+        --accent-hover: #3b82f6;
+        --danger: #f87171;
+        --ok: #4ade80;
+        --warn: #fbbf24;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--text); line-height: 1.5; }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 1.25rem;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+    }
+    .brand { font-weight: 700; font-size: 1.05rem; }
+    .brand small { color: var(--muted); font-weight: 400; margin-left: 0.45rem; }
+    main { max-width: 1240px; margin: 0 auto; padding: 1.15rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.15rem;
+      margin-bottom: 1rem;
+    }
+    .login-wrap { max-width: 390px; margin: 6vh auto; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 0.8rem; margin-bottom: 1rem; }
+    .stat-label { font-size: 0.8rem; color: var(--muted); }
+    .stat-value { font-size: 1.35rem; font-weight: 700; font-family: var(--mono); margin-top: 0.2rem; }
+    nav.tabs, nav.subtabs { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.9rem; }
+    button {
+      font: inherit; padding: 0.4rem 0.8rem; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer;
+    }
+    button:hover { background: var(--surface-alt); }
+    button.sm { padding: 0.22rem 0.55rem; font-size: 0.82rem; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+    button.tab[aria-selected="true"], button.subtab[aria-selected="true"] {
+      background: var(--accent); color: #fff; border-color: var(--accent);
+    }
+    label { display: block; font-size: 0.84rem; color: var(--muted); margin-bottom: 0.22rem; }
+    input, select, textarea {
+      width: 100%; font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--border);
+      border-radius: 7px; background: var(--bg); color: var(--text); margin-bottom: 0.65rem;
+    }
+    input[type="checkbox"] { width: auto; margin: 0 0.35rem 0 0; }
+    .inline-input { width: auto; margin: 0; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; }
+    .spacer { flex: 1; }
+    .pill {
+      display: inline-block; padding: 0.1rem 0.48rem; border-radius: 999px; font-size: 0.75rem;
+      border: 1px solid var(--border); background: var(--surface-alt); margin-right: 0.25rem;
+    }
+    .pill.ok { color: var(--ok); }
+    .pill.err { color: var(--danger); }
+    .pill.warn { color: var(--warn); }
+    .mono { font-family: var(--mono); font-size: 0.86em; }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .alert { padding: 0.55rem 0.85rem; border-radius: 7px; border: 1px solid var(--border); margin-bottom: 0.85rem; font-size: 0.9rem; }
+    .alert.err { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
+    .alert.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--surface)); }
+    .hidden { display: none !important; }
+    .check-list { display: flex; flex-wrap: wrap; gap: 0.55rem 0.9rem; margin-bottom: 0.75rem; padding: 0.5rem; border: 1px solid var(--border); border-radius: 7px; }
+    .check-item { display: inline-flex; align-items: center; font-size: 0.88rem; color: var(--text); margin: 0; cursor: pointer; }
+
+    .table-wrapper {
+      overflow: auto; max-inline-size: 100%; max-block-size: min(440px, 70vh);
+      container-type: inline-size; border: 1px solid var(--border); border-radius: 8px;
+    }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; }
+    thead { position: sticky; inset-block-start: 0; z-index: 1; background: var(--surface-alt); }
+    th, td { text-align: left; padding: 0.5rem 0.65rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody th { position: sticky; inset-inline-start: 0; background: var(--surface); font-weight: 600; }
+    @container (width < 620px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr { margin-block-end: 0.8rem; border-bottom: 2px solid var(--border); }
+      tbody th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--surface-alt); }
+      td::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 600; }
+      td { white-space: normal; }
+    }
+
+    dialog {
+      max-width: min(640px, 94vw); width: 100%; border: 1px solid var(--border);
+      border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 1.2rem;
+    }
+    dialog.wide { max-width: min(880px, 96vw); }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.48); overflow: hidden; overscroll-behavior: contain; }
+    dialog h1 { font-size: 1.12rem; margin: 0 0 0.75rem 0; }
+    .secret-box { font-family: var(--mono); background: var(--surface-alt); border: 1px solid var(--border); padding: 0.6rem; border-radius: 7px; word-break: break-all; margin: 0.5rem 0 0.9rem 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">relay-gateway <small>固定客户中转站 · 细粒度统筹管理</small></div>
+    <div class="row hidden" id="user-bar">
+      <span class="muted" id="user-label"></span>
+      <button type="button" id="logout-btn">退出登录</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="banner" class="alert hidden" role="status" aria-live="polite"></div>
+
+    <!-- 登录 -->
+    <section id="login-view" class="card login-wrap">
+      <h1 style="margin-top:0;font-size:1.15rem;">登录控制台</h1>
+      <p class="muted">固定客户邀请制中转站，账号由管理员分配。</p>
+      <form id="login-form">
+        <label for="login-name">用户名</label>
+        <input id="login-name" name="name" autocomplete="username" required autofocus>
+        <label for="login-pass">密码</label>
+        <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit" class="primary" style="width:100%;">登录</button>
+      </form>
+    </section>
+
+    <!-- 主工作台 -->
+    <section id="app-view" class="hidden">
+      <div class="grid">
+        <div class="card">
+          <div class="stat-label">实时余额（元）</div>
+          <div class="stat-value" id="stat-balance">-</div>
+          <div class="muted mono" id="stat-balance-micro"></div>
+        </div>
+        <div class="card">
+          <div class="stat-label">在途预估占用（微元）</div>
+          <div class="stat-value" id="stat-reserved">0</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">账号状态 / 所属分组</div>
+          <div class="stat-value" id="stat-status">-</div>
+          <div class="muted" id="stat-my-groups"></div>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="主导航">
+        <button type="button" class="tab" role="tab" aria-selected="true" data-tab="bills">我的账单</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="cust-stats">我的用量统计</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="ledger">资金流水</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="tokens">API 令牌</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="groups">我的分组费率</button>
+        <button type="button" class="tab hidden" role="tab" aria-selected="false" data-tab="admin" id="admin-tab-btn">管理员统筹中心</button>
+      </nav>
+
+      <!-- 客户：账单 -->
+      <section id="panel-bills" class="card">
+        <div class="row" style="margin-bottom:0.65rem;">
+          <h2 id="bills-caption" style="margin:0;font-size:1rem;">调用账单（仅元数据）</h2>
+          <span class="spacer"></span>
+          <button type="button" id="refresh-bills">刷新</button>
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="bills-caption" class="table-wrapper">
+          <table>
+            <thead><tr><th>请求 ID</th><th>协议</th><th>模型</th><th>状态</th><th>输入/输出</th><th>扣费（元）</th><th>首字(ms)</th><th>计费方式</th><th>时间</th></tr></thead>
+            <tbody id="bills-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 客户：细粒度用量统计 -->
+      <section id="panel-cust-stats" class="card hidden">
+        <div class="row" style="margin-bottom:0.65rem;">
+          <h2 style="margin:0;font-size:1rem;">个人细粒度用量统计</h2>
+          <span class="spacer"></span>
+          <select id="cust-stats-days" class="inline-input">
+            <option value="1">近 24 小时</option>
+            <option value="7">近 7 天</option>
+            <option value="30" selected>近 30 天</option>
+          </select>
+          <button type="button" id="refresh-cust-stats">刷新</button>
+        </div>
+        <div class="grid" id="cust-stats-cards"></div>
+        <h3 id="cs-tok-cap" style="font-size:0.95rem;">按令牌统计</h3>
+        <div tabindex="0" role="region" aria-labelledby="cs-tok-cap" class="table-wrapper" style="margin-bottom:0.9rem;">
+          <table>
+            <thead><tr><th>令牌名称</th><th>前缀</th><th>调用</th><th>成功/失败</th><th>输入/输出 Token</th><th>花费（元）</th></tr></thead>
+            <tbody id="cs-tok-tbody"></tbody>
+          </table>
+        </div>
+        <h3 id="cs-mod-cap" style="font-size:0.95rem;">按模型统计</h3>
+        <div tabindex="0" role="region" aria-labelledby="cs-mod-cap" class="table-wrapper">
+          <table>
+            <thead><tr><th>模型</th><th>调用</th><th>成功/失败</th><th>输入/输出 Token</th><th>花费（元）</th><th>平均首字(ms)</th></tr></thead>
+            <tbody id="cs-mod-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 客户：流水 -->
+      <section id="panel-ledger" class="card hidden">
+        <div class="row" style="margin-bottom:0.65rem;">
+          <h2 id="ledger-caption" style="margin:0;font-size:1rem;">资金流水</h2>
+          <span class="spacer"></span>
+          <button type="button" id="refresh-ledger">刷新</button>
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="ledger-caption" class="table-wrapper">
+          <table>
+            <thead><tr><th>流水 ID</th><th>类型</th><th>变动（元）</th><th>变动后（元）</th><th>请求 ID</th><th>备注</th><th>时间</th></tr></thead>
+            <tbody id="ledger-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 客户：令牌 -->
+      <section id="panel-tokens" class="card hidden">
+        <div class="row" style="margin-bottom:0.65rem;">
+          <h2 id="tokens-caption" style="margin:0;font-size:1rem;">API 令牌（仅限绑定的所属分组）</h2>
+          <span class="spacer"></span>
+          <button type="button" class="primary" id="open-create-token">新建令牌</button>
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="tokens-caption" class="table-wrapper">
+          <table>
+            <thead><tr><th>名称</th><th>前缀</th><th>绑定分组 ID</th><th>状态</th><th>最近使用</th><th>操作</th></tr></thead>
+            <tbody id="tokens-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 客户：所属分组 -->
+      <section id="panel-groups" class="card hidden">
+        <h2 style="margin:0 0 0.65rem 0;font-size:1rem;">我所属的分组与整数微元费率</h2>
+        <div id="groups-list" class="muted"></div>
+      </section>
+
+      <!-- 管理员统筹中心 -->
+      <section id="panel-admin" class="hidden">
+        <div class="card">
+          <div class="row">
+            <h2 style="margin:0;font-size:1.05rem;">管理员统筹中心</h2>
+            <span class="spacer"></span>
+            <span id="admin-status-box" class="muted mono"></span>
+          </div>
+          <nav class="subtabs" role="tablist" aria-label="管理员子模块" style="margin-top:0.75rem;margin-bottom:0;">
+            <button type="button" class="subtab" role="tab" aria-selected="true" data-admtab="analytics">全盘统计分析</button>
+            <button type="button" class="subtab" role="tab" aria-selected="false" data-admtab="users">用户与分组统筹</button>
+            <button type="button" class="subtab" role="tab" aria-selected="false" data-admtab="groups">分组治理配置</button>
+            <button type="button" class="subtab" role="tab" aria-selected="false" data-admtab="channels">渠道与密钥运维</button>
+            <button type="button" class="subtab" role="tab" aria-selected="false" data-admtab="audit">全局账单与审计</button>
+          </nav>
+        </div>
+
+        <!-- 子模块 1: 统计分析 -->
+        <div id="adm-panel-analytics" class="card">
+          <div class="row" style="margin-bottom:0.75rem;">
+            <h3 style="margin:0;font-size:1rem;">全盘多维细粒度统计</h3>
+            <span class="spacer"></span>
+            <select id="adm-stats-days" class="inline-input">
+              <option value="1">今日 (1 天)</option>
+              <option value="7">近 7 天</option>
+              <option value="30" selected>近 30 天</option>
+            </select>
+            <select id="adm-stats-group" class="inline-input"><option value="0">全部分组</option></select>
+            <button type="button" id="refresh-adm-stats">刷新统计</button>
+          </div>
+          <div class="grid" id="adm-stats-cards"></div>
+
+          <h4 id="st-grp-cap" style="font-size:0.92rem;margin:0.8rem 0 0.4rem;">按分组统计</h4>
+          <div tabindex="0" role="region" aria-labelledby="st-grp-cap" class="table-wrapper" style="margin-bottom:0.85rem;">
+            <table><thead><tr><th>分组</th><th>成员数</th><th>总调用</th><th>成功</th><th>断连</th><th>输入/输出 Token</th><th>营收（元）</th><th>平均首字(ms)</th></tr></thead><tbody id="st-grp-tbody"></tbody></table>
+          </div>
+
+          <h4 id="st-cust-cap" style="font-size:0.92rem;margin:0.8rem 0 0.4rem;">按客户统计</h4>
+          <div tabindex="0" role="region" aria-labelledby="st-cust-cap" class="table-wrapper" style="margin-bottom:0.85rem;">
+            <table><thead><tr><th>客户</th><th>状态</th><th>当前余额</th><th>令牌数</th><th>调用/成功/错/断连</th><th>Token (入/出)</th><th>累计消耗（元）</th></tr></thead><tbody id="st-cust-tbody"></tbody></table>
+          </div>
+
+          <h4 id="st-tok-cap" style="font-size:0.92rem;margin:0.8rem 0 0.4rem;">按令牌（Key）统计</h4>
+          <div tabindex="0" role="region" aria-labelledby="st-tok-cap" class="table-wrapper" style="margin-bottom:0.85rem;">
+            <table><thead><tr><th>客户</th><th>令牌名</th><th>前缀</th><th>状态</th><th>调用/错</th><th>Token (入/出)</th><th>花费（元）</th><th>最近使用</th></tr></thead><tbody id="st-tok-tbody"></tbody></table>
+          </div>
+
+          <h4 id="st-mod-cap" style="font-size:0.92rem;margin:0.8rem 0 0.4rem;">按模型 & 渠道统计</h4>
+          <div tabindex="0" role="region" aria-labelledby="st-mod-cap" class="table-wrapper" style="margin-bottom:0.85rem;">
+            <table><thead><tr><th>模型</th><th>总调用</th><th>成功/失败</th><th>输入/输出 Token</th><th>消耗（元）</th><th>平均首字(ms)</th></tr></thead><tbody id="st-mod-tbody"></tbody></table>
+          </div>
+          <div tabindex="0" role="region" aria-label="渠道统计" class="table-wrapper">
+            <table><thead><tr><th>渠道名</th><th>协议</th><th>健康</th><th>总调用</th><th>成功/失败</th><th>输入/输出 Token</th><th>平均首字(ms)</th></tr></thead><tbody id="st-ch-tbody"></tbody></table>
+          </div>
+        </div>
+
+        <!-- 子模块 2: 用户与分组统筹 -->
+        <div id="adm-panel-users" class="card hidden">
+          <div class="row" style="margin-bottom:0.75rem;">
+            <input id="usr-search" class="inline-input" placeholder="搜索用户名/备注" style="min-width:170px;">
+            <select id="usr-filter-group" class="inline-input"><option value="0">按分组筛选: 全部</option></select>
+            <select id="usr-filter-status" class="inline-input">
+              <option value="">全部状态</option>
+              <option value="active">active</option>
+              <option value="arrears">arrears</option>
+              <option value="frozen">frozen</option>
+            </select>
+            <button type="button" id="refresh-adm-users">查询</button>
+            <span class="spacer"></span>
+            <button type="button" class="primary" id="open-create-customer">新建客户</button>
+            <button type="button" id="open-batch-group">批量分配分组</button>
+            <button type="button" id="open-recharge">充值/退款</button>
+          </div>
+          <div tabindex="0" role="region" aria-labelledby="adm-cust-caption" class="table-wrapper">
+            <table>
+              <caption id="adm-cust-caption" class="hidden">客户统筹列表</caption>
+              <thead><tr><th><input type="checkbox" id="usr-check-all" aria-label="全选"></th><th>ID</th><th>用户名</th><th>所属分组</th><th>余额（元）</th><th>30日调用 / 消费</th><th>令牌数</th><th>状态</th><th>操作</th></tr></thead>
+              <tbody id="adm-cust-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 子模块 3: 分组治理配置 -->
+        <div id="adm-panel-groups" class="card hidden">
+          <div class="row" style="margin-bottom:0.75rem;">
+            <h3 style="margin:0;font-size:1rem;">分组治理（费率倍率 / 并发 / 欠费上限 / 模型 / 渠道 / 成员）</h3>
+            <span class="spacer"></span>
+            <button type="button" id="refresh-adm-groups">刷新</button>
+            <button type="button" class="primary" id="open-create-group">新建分组</button>
+          </div>
+          <div tabindex="0" role="region" aria-label="分组列表" class="table-wrapper">
+            <table>
+              <thead><tr><th>ID</th><th>名称</th><th>倍率(‰)</th><th>并发</th><th>欠费上限(元)</th><th>默认max_tokens</th><th>成员数</th><th>模型/渠道</th><th>30日消费</th><th>操作</th></tr></thead>
+              <tbody id="adm-grp-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 子模块 4: 渠道与密钥运维 -->
+        <div id="adm-panel-channels" class="card hidden">
+          <div class="row" style="margin-bottom:0.75rem;">
+            <h3 style="margin:0;font-size:1rem;">上游渠道与密钥安全（绝不向客户泄露）</h3>
+            <span class="spacer"></span>
+            <button type="button" id="refresh-adm-channels">刷新</button>
+            <button type="button" class="primary" id="open-create-channel">新建渠道</button>
+            <button type="button" class="danger" id="open-rotate-mk">轮换 Master Key</button>
+          </div>
+          <div tabindex="0" role="region" aria-label="渠道列表" class="table-wrapper">
+            <table>
+              <thead><tr><th>ID</th><th>名称</th><th>协议</th><th>Base URL</th><th>Key 版本</th><th>Usage</th><th>健康 / 失败数</th><th>操作</th></tr></thead>
+              <tbody id="adm-ch-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 子模块 5: 全局账单与审计 -->
+        <div id="adm-panel-audit" class="card hidden">
+          <div class="row" style="margin-bottom:0.7rem;">
+            <h3 style="margin:0;font-size:1rem;">全局账单检索与安全审计日志</h3>
+            <span class="spacer"></span>
+            <input id="adm-bill-reqid" class="inline-input" placeholder="request_id" style="width:170px;">
+            <select id="adm-bill-status" class="inline-input">
+              <option value="">全部状态</option>
+              <option value="ok">ok</option>
+              <option value="disconnected">disconnected</option>
+              <option value="failed">failed</option>
+              <option value="insufficient_balance">insufficient_balance</option>
+              <option value="busy">busy</option>
+            </select>
+            <button type="button" id="refresh-adm-audit">刷新</button>
+          </div>
+          <div tabindex="0" role="region" aria-label="全局账单" class="table-wrapper" style="margin-bottom:0.9rem;">
+            <table><thead><tr><th>请求ID</th><th>客户ID</th><th>分组ID</th><th>协议</th><th>模型</th><th>状态</th><th>Token(入/出)</th><th>实际扣费</th><th>估算</th><th>IP</th><th>时间</th></tr></thead><tbody id="adm-bills-tbody"></tbody></table>
+          </div>
+          <h4 style="font-size:0.92rem;margin:0.6rem 0 0.4rem;">安全审计日志</h4>
+          <div tabindex="0" role="region" aria-label="审计日志" class="table-wrapper">
+            <table><thead><tr><th>ID</th><th>操作者</th><th>动作</th><th>目标</th><th>细节</th><th>IP</th><th>时间</th></tr></thead><tbody id="adm-audit-tbody"></tbody></table>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <!-- 客户新建令牌 -->
+  <dialog id="token-dialog" aria-labelledby="token-dialog-title">
+    <h1 id="token-dialog-title">新建 API 令牌</h1>
+    <form id="token-form">
+      <label for="tok-name">令牌名称</label>
+      <input id="tok-name" required autofocus placeholder="例如：生产后端">
+      <label>选择授权分组（仅限已分配给当前账号的分组）</label>
+      <div id="tok-groups-checks" class="check-list"></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" data-close="token-dialog">取消</button>
+        <button type="submit" class="primary">创建</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 一次性显示令牌明文 -->
+  <dialog id="secret-dialog" aria-labelledby="secret-dialog-title">
+    <h1 id="secret-dialog-title">请立即保存令牌明文</h1>
+    <p class="muted">关闭后服务器将不再显示该明文（库内仅存哈希）。</p>
+    <div class="secret-box" id="secret-value"></div>
+    <div class="row" style="justify-content:flex-end;">
+      <button type="button" id="copy-secret">复制</button>
+      <button type="button" class="primary" id="close-secret">我已保存</button>
+    </div>
+  </dialog>
+
+  <!-- 管理员：新建客户 -->
+  <dialog id="cust-dialog" aria-labelledby="cust-dialog-title">
+    <h1 id="cust-dialog-title">新建客户（自动赠送 0.1 元）</h1>
+    <form id="cust-form">
+      <label for="cust-name">用户名</label>
+      <input id="cust-name" required autofocus>
+      <label for="cust-pass">初始密码（6-72 位）</label>
+      <input id="cust-pass" type="password" minlength="6" maxlength="72" required>
+      <label for="cust-note">客户备注（可选）</label>
+      <input id="cust-note" placeholder="如：XX定制项目客户">
+      <label>分配分组（可多选，首个选中的为主分组）</label>
+      <div id="cust-create-groups" class="check-list"></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" data-close="cust-dialog">取消</button>
+        <button type="submit" class="primary">创建</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 管理员：批量分配分组 -->
+  <dialog id="batch-group-dialog" aria-labelledby="bg-title">
+    <h1 id="bg-title">批量统筹分配分组</h1>
+    <form id="batch-group-form">
+      <p class="muted" id="bg-count"></p>
+      <label for="bg-group">目标分组</label>
+      <select id="bg-group" required></select>
+      <label for="bg-mode">分配模式</label>
+      <select id="bg-mode">
+        <option value="add">追加分组（保留客户原有其他分组）</option>
+        <option value="replace">替换为主分组（仅保留该分组）</option>
+        <option value="remove">从该分组移除</option>
+      </select>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" data-close="batch-group-dialog">取消</button>
+        <button type="submit" class="primary">执行批量变更</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 管理员：单客户细粒度详情与治理弹窗 -->
+  <dialog id="cust-detail-dialog" class="wide" aria-labelledby="cd-title">
+    <h1 id="cd-title">客户详情与统筹治理</h1>
+    <div id="cd-summary" class="muted" style="margin-bottom:0.75rem;"></div>
+    <form id="cd-groups-form" class="card" style="margin-bottom:0.75rem;">
+      <strong style="font-size:0.9rem;">所属分组设置</strong>
+      <div id="cd-groups-checks" class="check-list" style="margin-top:0.4rem;"></div>
+      <div class="row">
+        <label for="cd-primary-grp" style="margin:0;">主分组：</label>
+        <select id="cd-primary-grp" class="inline-input"></select>
+        <span class="spacer"></span>
+        <button type="submit" class="primary sm">保存分组（零窗口生效）</button>
+      </div>
+    </form>
+    <form id="cd-token-form" class="card" style="margin-bottom:0.75rem;">
+      <strong style="font-size:0.9rem;">为该客户签发令牌（可覆盖并发与欠费上限）</strong>
+      <div class="row" style="margin-top:0.45rem;">
+        <input id="cd-tok-name" class="inline-input" placeholder="令牌名" required>
+        <input id="cd-tok-conc" class="inline-input" type="number" min="0" value="0" title="0=继承分组并发" style="width:90px;">
+        <input id="cd-tok-arr" class="inline-input" type="number" min="-1" value="-1" title="-1=继承分组欠费上限(微元)" style="width:120px;">
+        <button type="submit" class="primary sm">签发</button>
+      </div>
+    </form>
+    <div tabindex="0" role="region" aria-label="客户令牌" class="table-wrapper" style="max-block-size:200px;margin-bottom:0.75rem;">
+      <table><thead><tr><th>ID</th><th>名称</th><th>前缀</th><th>分组</th><th>并发/欠费覆盖</th><th>状态</th><th>操作</th></tr></thead><tbody id="cd-tok-tbody"></tbody></table>
+    </div>
+    <div class="row">
+      <button type="button" id="cd-reset-pw-btn">重置密码</button>
+      <button type="button" id="cd-rebuild-btn">按 PG 重建 Redis 余额</button>
+      <span class="spacer"></span>
+      <button type="button" data-close="cust-detail-dialog">关闭</button>
+    </div>
+  </dialog>
+
+  <!-- 管理员：充值 -->
+  <dialog id="recharge-dialog" aria-labelledby="recharge-dialog-title">
+    <h1 id="recharge-dialog-title">客户充值 / 赠送 / 退款</h1>
+    <form id="recharge-form">
+      <label for="rc-cid">客户 ID</label>
+      <input id="rc-cid" type="number" min="1" required autofocus>
+      <label for="rc-yuan">金额（元，最多 6 位小数，整数微元入账）</label>
+      <input id="rc-yuan" required placeholder="10.00">
+      <label for="rc-kind">类型</label>
+      <select id="rc-kind"><option value="recharge">充值</option><option value="gift">赠送</option><option value="refund">退款</option></select>
+      <label for="rc-note">备注</label>
+      <input id="rc-note" placeholder="人工对账入账">
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" data-close="recharge-dialog">取消</button>
+        <button type="submit" class="primary">确认入账</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 管理员：分组编辑与成员/模型/渠道管理 -->
+  <dialog id="group-dialog" class="wide" aria-labelledby="grp-dlg-title">
+    <h1 id="grp-dlg-title">分组配置与统筹</h1>
+    <form id="group-form">
+      <input type="hidden" id="grp-id">
+      <div class="grid">
+        <div><label for="grp-name">分组名</label><input id="grp-name" required></div>
+        <div><label for="grp-ratio">价格倍率千分比（1000=1.0x）</label><input id="grp-ratio" type="number" min="1" value="1000" required></div>
+        <div><label for="grp-conc">默认并发上限</label><input id="grp-conc" type="number" min="1" value="5" required></div>
+        <div><label for="grp-arr">欠费上限（微元，0=不可欠费并发）</label><input id="grp-arr" type="number" min="0" value="0" required></div>
+        <div><label for="grp-maxtok">默认预估 max_tokens</label><input id="grp-maxtok" type="number" min="1" value="4096" required></div>
+        <div><label for="grp-desc">分组说明</label><input id="grp-desc"></div>
+      </div>
+      <label for="grp-models">模型与整数微元费率（每行：model_id,input_micro_per_M,output_micro_per_M）</label>
+      <textarea id="grp-models" rows="4" placeholder="claude-sonnet-4-5,3000000,15000000"></textarea>
+      <label>绑定正式渠道池（仅 supports_usage=true 渠道可选）</label>
+      <div id="grp-channels-checks" class="check-list"></div>
+      <label>分组成员客户（勾选即可统筹分配到本分组）</label>
+      <div id="grp-members-checks" class="check-list"></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" data-close="group-dialog">取消</button>
+        <button type="submit" class="primary">保存全部分组配置</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 管理员：新建渠道 -->
+  <dialog id="channel-dialog" aria-labelledby="channel-dialog-title">
+    <h1 id="channel-dialog-title">新建上游渠道</h1>
+    <form id="channel-form">
+      <label for="ch-name">渠道名称</label>
+      <input id="ch-name" required autofocus>
+      <label for="ch-proto">协议</label>
+      <select id="ch-proto"><option value="anthropic">anthropic</option><option value="openai">openai</option></select>
+      <label for="ch-url">Base URL（生产仅限 HTTPS 公网地址）</label>
+      <input id="ch-url" required placeholder="https://api.anthropic.com">
+      <label for="ch-key">上游 API Key（AES-GCM 加密存储）</label>
+      <input id="ch-key" type="password" required>
+      <label for="ch-models">支持模型（逗号分隔，空=不限）</label>
+      <input id="ch-models" placeholder="claude-sonnet-4-5,gpt-4o">
+      <label><input id="ch-usage" type="checkbox" checked>正式渠道支持返回 usage</label>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" data-close="channel-dialog">取消</button>
+        <button type="submit" class="primary">保存渠道</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pw-dialog" aria-labelledby="pw-dialog-title">
+    <h1 id="pw-dialog-title">安全确认</h1>
+    <p id="pw-dialog-desc" class="muted"></p>
+    <form id="pw-form" class="grid">
+      <label for="pw-input">密码</label>
+      <input id="pw-input" type="password" autocomplete="new-password" required>
+      <div class="row" style="justify-content:flex-end;">
+        <button type="button" data-close="pw-dialog">取消</button>
+        <button type="submit" class="primary">确认</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let currentUser = null;
+    let cachedAdminGroups = [];
+    let cachedAdminCustomers = [];
+    let cachedAdminChannels = [];
+    let activeCustomerID = 0;
+
+    function notify(msg, kind = "ok") {
+      const b = $("banner");
+      b.textContent = msg;
+      b.className = "alert " + kind;
+      setTimeout(() => { if (b.textContent === msg) b.classList.add("hidden"); }, 4500);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+        ...opts,
+      });
+      let data = null;
+      try { data = await res.json(); } catch {}
+      if (!res.ok) {
+        const msg = (data && data.error && data.error.message) || ("请求失败 (" + res.status + ")");
+        const err = new Error(msg);
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    }
+
+    function cell(label, text, cls) {
+      const td = document.createElement("td");
+      td.setAttribute("data-label", label);
+      if (cls) td.className = cls;
+      td.textContent = text == null ? "" : String(text);
+      return td;
+    }
+
+    function headerCell(text, cls) {
+      const th = document.createElement("th");
+      if (cls) th.className = cls;
+      th.textContent = text == null ? "" : String(text);
+      return th;
+    }
+
+    function fmtTime(iso) { return iso ? new Date(iso).toLocaleString() : "-"; }
+
+    function statCard(label, value, sub) {
+      const d = document.createElement("div");
+      d.className = "card";
+      d.style.marginBottom = "0";
+      const l = document.createElement("div"); l.className = "stat-label"; l.textContent = label;
+      const v = document.createElement("div"); v.className = "stat-value"; v.textContent = value;
+      d.append(l, v);
+      if (sub) {
+        const s = document.createElement("div"); s.className = "muted mono"; s.textContent = sub;
+        d.append(s);
+      }
+      return d;
+    }
+
+    document.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => $(btn.dataset.close).close());
+    });
+
+    async function loadMe() {
+      try {
+        currentUser = await api("/console/me");
+        $("login-view").classList.add("hidden");
+        $("app-view").classList.remove("hidden");
+        $("user-bar").classList.remove("hidden");
+        $("user-label").textContent = currentUser.name + " (" + currentUser.role + ")";
+        $("admin-tab-btn").classList.toggle("hidden", currentUser.role !== "admin");
+        await Promise.all([loadBalance(), loadBills(), loadMyGroupsForTokenDialog()]);
+      } catch {
+        currentUser = null;
+        $("login-view").classList.remove("hidden");
+        $("app-view").classList.add("hidden");
+        $("user-bar").classList.add("hidden");
+      }
+    }
+
+    async function loadBalance() {
+      const b = await api("/console/balance");
+      $("stat-balance").textContent = "¥" + b.balance_yuan;
+      $("stat-balance-micro").textContent = b.balance_micro + " 微元";
+      $("stat-reserved").textContent = b.reserved_micro;
+      $("stat-status").textContent = b.sync_dirty ? "同步中" : b.status;
+    }
+
+    async function loadMyGroupsForTokenDialog() {
+      const data = await api("/console/groups");
+      const items = data.items || [];
+      $("stat-my-groups").textContent = items.length ? ("分组: " + items.map((g) => g.name).join(", ")) : "未分配分组";
+      const box = $("tok-groups-checks");
+      box.replaceChildren();
+      for (const g of items) {
+        const lbl = document.createElement("label");
+        lbl.className = "check-item";
+        const cb = document.createElement("input");
+        cb.type = "checkbox"; cb.value = String(g.group_id); cb.checked = !!g.is_primary;
+        lbl.append(cb, document.createTextNode(g.name + " (#" + g.group_id + ")"));
+        box.append(lbl);
+      }
+      return items;
+    }
+
+    async function loadBills() {
+      const data = await api("/console/bills?limit=50");
+      const tb = $("bills-tbody");
+      tb.replaceChildren();
+      for (const it of data.items || []) {
+        const tr = document.createElement("tr");
+        tr.append(
+          headerCell(it.request_id, "mono"),
+          cell("协议", it.protocol),
+          cell("模型", it.model, "mono"),
+          cell("状态", it.status),
+          cell("输入/输出", it.input_tokens + " / " + it.output_tokens, "mono"),
+          cell("扣费（元）", it.actual_yuan, "mono"),
+          cell("首字(ms)", it.first_byte_ms || "-"),
+          cell("计费方式", it.is_estimated ? "断连估算" : "usage"),
+          cell("时间", fmtTime(it.created_at)),
+        );
+        tb.append(tr);
+      }
+    }
+
+    async function loadCustomerStats() {
+      const days = $("cust-stats-days").value;
+      const ov = await api("/console/stats?days=" + days);
+      const s = ov.summary || {};
+      const cards = $("cust-stats-cards");
+      cards.replaceChildren(
+        statCard("总调用 / 成功", (s.total_calls || 0) + " / " + (s.ok_calls || 0)),
+        statCard("断连 / 余额不足", (s.disconnected_calls || 0) + " / " + (s.insufficient_balance_calls || 0)),
+        statCard("累计 Token (入/出)", (s.total_input_tokens || 0) + " / " + (s.total_output_tokens || 0)),
+        statCard("累计消费（元）", "¥" + (s.total_actual_yuan || "0.000000"), "平均首字 " + (s.avg_first_byte_ms || 0) + " ms"),
+      );
+      const ttb = $("cs-tok-tbody"); ttb.replaceChildren();
+      for (const t of ov.by_token || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(t.token_name), cell("前缀", t.prefix, "mono"), cell("调用", t.total_calls), cell("成功/失败", t.ok_calls + "/" + t.error_calls), cell("Token", t.input_tokens + "/" + t.output_tokens, "mono"), cell("花费", t.actual_yuan, "mono"));
+        ttb.append(tr);
+      }
+      const mtb = $("cs-mod-tbody"); mtb.replaceChildren();
+      for (const m of ov.by_model || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(m.model, "mono"), cell("调用", m.total_calls), cell("成功/失败", m.ok_calls + "/" + m.error_calls), cell("Token", m.input_tokens + "/" + m.output_tokens, "mono"), cell("花费", m.actual_yuan, "mono"), cell("平均首字", m.avg_first_byte_ms));
+        mtb.append(tr);
+      }
+    }
+
+    async function loadLedger() {
+      const data = await api("/console/ledger?limit=50");
+      const tb = $("ledger-tbody"); tb.replaceChildren();
+      for (const it of data.items || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(it.ledger_id, "mono"), cell("类型", it.kind), cell("变动", it.amount_yuan, "mono"), cell("变动后", it.balance_after_yuan, "mono"), cell("请求ID", it.request_id || "-", "mono"), cell("备注", it.note || "-"), cell("时间", fmtTime(it.created_at)));
+        tb.append(tr);
+      }
+    }
+
+    async function loadTokens() {
+      const data = await api("/console/tokens");
+      const tb = $("tokens-tbody"); tb.replaceChildren();
+      for (const t of data.items || []) {
+        const tr = document.createElement("tr");
+        const act = document.createElement("td"); act.setAttribute("data-label", "操作");
+        if (!t.revoked) {
+          const btn = document.createElement("button"); btn.type = "button"; btn.className = "danger sm"; btn.textContent = "吊销";
+          btn.addEventListener("click", async () => {
+            try { await api("/console/tokens/" + t.token_id + "/revoke", { method: "POST" }); notify("令牌已吊销（实时生效）"); await loadTokens(); }
+            catch (e) { notify(e.message, "err"); }
+          });
+          act.append(btn);
+        } else { act.textContent = "已吊销"; }
+        tr.append(headerCell(t.name), cell("前缀", t.prefix, "mono"), cell("分组", (t.group_ids || []).join(", ")), cell("状态", t.revoked ? "已吊销" : "有效"), cell("最近使用", fmtTime(t.last_used_at)), act);
+        tb.append(tr);
+      }
+    }
+
+    async function loadGroups() {
+      const items = await loadMyGroupsForTokenDialog();
+      const box = $("groups-list"); box.replaceChildren();
+      if (!items.length) { box.textContent = "当前账号暂未分配分组，请联系管理员分配。"; return; }
+      for (const g of items) {
+        const d = document.createElement("div"); d.className = "card";
+        const title = document.createElement("div"); title.style.fontWeight = "600";
+        title.textContent = "#" + g.group_id + " " + g.name + (g.is_primary ? " [主分组]" : "") + "（倍率 " + g.price_ratio_permille + "‰，并发 " + g.concurrency_max + "，默认输出上限 " + g.default_max_tokens + "）";
+        const sub = document.createElement("div"); sub.className = "mono muted"; sub.style.marginTop = "0.35rem";
+        sub.textContent = (g.models || []).map((m) => m.model_id + ": 入 " + m.input_micro_per_million + " / 出 " + m.output_micro_per_million + " 微元/M").join(" | ") || "暂无模型费率";
+        d.append(title, sub);
+        box.append(d);
+      }
+    }
+
+    // ---------------- Admin ----------------
+    async function loadAdminBootstrap() {
+      const [st, grps, chs, custs] = await Promise.all([
+        api("/admin/v1/system/status"),
+        api("/admin/v1/groups"),
+        api("/admin/v1/channels"),
+        api("/admin/v1/customers"),
+      ]);
+      cachedAdminGroups = grps.items || [];
+      cachedAdminChannels = chs.items || [];
+      cachedAdminCustomers = custs.items || [];
+
+      $("admin-status-box").textContent = "队列:" + st.pending_queue_count + " | 暂停:" + (st.global_admission_paused ? "是" : "否") + " | DEFAULT分区:" + st.default_partition_rows;
+      for (const selId of ["adm-stats-group", "usr-filter-group"]) {
+        const sel = $(selId);
+        const cur = sel.value;
+        sel.replaceChildren();
+        const opt0 = document.createElement("option"); opt0.value = "0"; opt0.textContent = selId === "adm-stats-group" ? "全部分组" : "按分组筛选: 全部";
+        sel.append(opt0);
+        for (const g of cachedAdminGroups) {
+          const o = document.createElement("option"); o.value = String(g.group_id); o.textContent = g.name + " (#" + g.group_id + ")";
+          sel.append(o);
+        }
+        sel.value = cur || "0";
+      }
+    }
+
+    async function loadAdminStats() {
+      await loadAdminBootstrap();
+      const days = $("adm-stats-days").value;
+      const gid = $("adm-stats-group").value;
+      const ov = await api("/admin/v1/stats/overview?days=" + days + "&group_id=" + gid);
+      const s = ov.summary || {};
+      $("adm-stats-cards").replaceChildren(
+        statCard("总调用 / 成功", (s.total_calls || 0) + " / " + (s.ok_calls || 0), "断连:" + (s.disconnected_calls || 0) + " 欠费:" + (s.insufficient_balance_calls || 0) + " 繁忙:" + (s.busy_calls || 0)),
+        statCard("营收消耗（元）", "¥" + (s.total_actual_yuan || "0.000000"), "估算单数: " + (s.estimated_calls || 0)),
+        statCard("总充值（元）", "¥" + (s.total_recharge_yuan || "0.000000")),
+        statCard("Token 总量 (入/出)", (s.total_input_tokens || 0) + " / " + (s.total_output_tokens || 0), "首字均值/P95: " + (s.avg_first_byte_ms || 0) + "/" + (s.p95_first_byte_ms || 0) + "ms"),
+      );
+      const gtb = $("st-grp-tbody"); gtb.replaceChildren();
+      for (const g of ov.by_group || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(g.group_name), cell("成员", g.member_count), cell("总调用", g.total_calls), cell("成功", g.ok_calls), cell("断连", g.disconnected_calls), cell("Token", g.input_tokens + "/" + g.output_tokens, "mono"), cell("营收", g.actual_yuan, "mono"), cell("首字ms", g.avg_first_byte_ms));
+        gtb.append(tr);
+      }
+      const ctb = $("st-cust-tbody"); ctb.replaceChildren();
+      for (const c of ov.by_customer || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(c.customer_name), cell("状态", c.status), cell("余额", "¥" + c.balance_yuan, "mono"), cell("令牌", c.token_count), cell("统计", c.total_calls + "/" + c.ok_calls + "/" + c.error_calls + "/" + c.disconnected_calls), cell("Token", c.input_tokens + "/" + c.output_tokens, "mono"), cell("消耗", c.actual_yuan, "mono"));
+        ctb.append(tr);
+      }
+      const ttb = $("st-tok-tbody"); ttb.replaceChildren();
+      for (const t of ov.by_token || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(t.customer_name || t.customer_id), cell("令牌名", t.token_name), cell("前缀", t.prefix, "mono"), cell("状态", t.revoked ? "已吊销" : "有效"), cell("调用/错", t.total_calls + "/" + t.error_calls), cell("Token", t.input_tokens + "/" + t.output_tokens, "mono"), cell("花费", t.actual_yuan, "mono"), cell("最近使用", fmtTime(t.last_used_at)));
+        ttb.append(tr);
+      }
+      const mtb = $("st-mod-tbody"); mtb.replaceChildren();
+      for (const m of ov.by_model || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(m.model, "mono"), cell("总调用", m.total_calls), cell("成功/失败", m.ok_calls + "/" + m.error_calls), cell("Token", m.input_tokens + "/" + m.output_tokens, "mono"), cell("消耗", m.actual_yuan, "mono"), cell("首字ms", m.avg_first_byte_ms));
+        mtb.append(tr);
+      }
+      const chtb = $("st-ch-tbody"); chtb.replaceChildren();
+      for (const ch of ov.by_channel || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(ch.channel_name), cell("协议", ch.protocol), cell("健康", ch.healthy ? "健康" : "熔断"), cell("总调用", ch.total_calls), cell("成功/失败", ch.ok_calls + "/" + ch.error_calls), cell("Token", ch.input_tokens + "/" + ch.output_tokens, "mono"), cell("首字ms", ch.avg_first_byte_ms));
+        chtb.append(tr);
+      }
+    }
+
+    async function loadAdminUsers() {
+      await loadAdminBootstrap();
+      const q = new URLSearchParams({
+        search: $("usr-search").value.trim(),
+        group_id: $("usr-filter-group").value,
+        status: $("usr-filter-status").value,
+      });
+      const data = await api("/admin/v1/customers?" + q.toString());
+      const tb = $("adm-cust-tbody"); tb.replaceChildren();
+      for (const c of data.items || []) {
+        const tr = document.createElement("tr");
+        const chkTd = document.createElement("td"); chkTd.setAttribute("data-label", "选择");
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "usr-row-chk"; cb.value = String(c.customer_id);
+        chkTd.append(cb);
+
+        const act = document.createElement("td"); act.setAttribute("data-label", "操作");
+        const detailBtn = document.createElement("button"); detailBtn.type = "button"; detailBtn.className = "sm"; detailBtn.textContent = "详情/改分组";
+        detailBtn.addEventListener("click", () => openCustomerDetail(c.customer_id));
+
+        const freezeBtn = document.createElement("button"); freezeBtn.type = "button"; freezeBtn.className = "sm";
+        const nextSt = c.status === "frozen" ? "active" : "frozen";
+        freezeBtn.textContent = c.status === "frozen" ? "解冻" : "冻结";
+        freezeBtn.addEventListener("click", async () => {
+          try { await api("/admin/v1/customers/" + c.customer_id + "/status", { method: "POST", body: JSON.stringify({ status: nextSt }) }); notify("已更新状态"); await loadAdminUsers(); }
+          catch (e) { notify(e.message, "err"); }
+        });
+        act.append(detailBtn, document.createTextNode(" "), freezeBtn);
+        if (c.sync_dirty) {
+          const rb = document.createElement("button"); rb.type = "button"; rb.className = "sm danger"; rb.textContent = "重建余额";
+          rb.addEventListener("click", async () => {
+            try { await api("/admin/v1/customers/" + c.customer_id + "/rebuild-balance", { method: "POST" }); notify("余额已重建"); await loadAdminUsers(); }
+            catch (e) { notify(e.message, "err"); }
+          });
+          act.append(document.createTextNode(" "), rb);
+        }
+        tr.append(
+          chkTd,
+          headerCell(c.customer_id, "mono"),
+          cell("用户名", c.name + (c.role === "admin" ? " [admin]" : "")),
+          cell("所属分组", (c.group_names || []).join(", ") || "-"),
+          cell("余额", "¥" + c.balance_yuan, "mono"),
+          cell("30日调用/消费", (c.calls_30d || 0) + " / ¥" + (c.spend_30d_yuan || "0.000000"), "mono"),
+          cell("令牌数", c.token_count || 0),
+          cell("状态", c.status + (c.sync_dirty ? " [sync_dirty]" : "")),
+          act,
+        );
+        tb.append(tr);
+      }
+    }
+
+    async function openCustomerDetail(cid) {
+      activeCustomerID = cid;
+      const d = await api("/admin/v1/customers/" + cid);
+      const c = d.customer;
+      $("cd-title").textContent = "客户治理 #" + c.customer_id + " · " + c.name;
+      $("cd-summary").textContent = "状态: " + c.status + " | PG余额: ¥" + c.balance_yuan + " | 在途占用: " + d.reserved_micro + " 微元 | 备注: " + (c.note || "-");
+      const checks = $("cd-groups-checks"); checks.replaceChildren();
+      const prim = $("cd-primary-grp"); prim.replaceChildren();
+      const o0 = document.createElement("option"); o0.value = "0"; o0.textContent = "自动"; prim.append(o0);
+      const assigned = new Set(c.group_ids || []);
+      for (const g of cachedAdminGroups) {
+        const lbl = document.createElement("label"); lbl.className = "check-item";
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.value = String(g.group_id); cb.checked = assigned.has(g.group_id);
+        lbl.append(cb, document.createTextNode(g.name + " (#" + g.group_id + ")"));
+        checks.append(lbl);
+        const opt = document.createElement("option"); opt.value = String(g.group_id); opt.textContent = g.name;
+        prim.append(opt);
+      }
+      prim.value = String(c.group_id || 0);
+
+      const ttb = $("cd-tok-tbody"); ttb.replaceChildren();
+      for (const t of d.tokens || []) {
+        const tr = document.createElement("tr");
+        const act = document.createElement("td"); act.setAttribute("data-label", "操作");
+        if (!t.revoked) {
+          const btn = document.createElement("button"); btn.type = "button"; btn.className = "sm danger"; btn.textContent = "吊销";
+          btn.addEventListener("click", async () => {
+            await api("/admin/v1/tokens/" + t.token_id + "/revoke", { method: "POST" });
+            notify("令牌已吊销"); await openCustomerDetail(cid);
+          });
+          act.append(btn);
+        } else { act.textContent = "已吊销"; }
+        tr.append(headerCell(t.token_id, "mono"), cell("名称", t.name), cell("前缀", t.prefix, "mono"), cell("分组", (t.group_ids || []).join(",")), cell("覆盖", t.concurrency_max + " / " + t.arrears_limit_micro), cell("状态", t.revoked ? "已吊销" : "有效"), act);
+        ttb.append(tr);
+      }
+      $("cust-detail-dialog").showModal();
+    }
+
+    async function loadAdminGroups() {
+      await loadAdminBootstrap();
+      const tb = $("adm-grp-tbody"); tb.replaceChildren();
+      for (const g of cachedAdminGroups) {
+        const tr = document.createElement("tr");
+        const act = document.createElement("td"); act.setAttribute("data-label", "操作");
+        const editBtn = document.createElement("button"); editBtn.type = "button"; editBtn.className = "sm"; editBtn.textContent = "配置 / 成员";
+        editBtn.addEventListener("click", () => openGroupDialog(g));
+        act.append(editBtn);
+        tr.append(
+          headerCell(g.group_id, "mono"),
+          cell("名称", g.name),
+          cell("倍率", g.price_ratio_permille, "mono"),
+          cell("并发", g.concurrency_max),
+          cell("欠费上限", g.arrears_limit_micro + " 微元", "mono"),
+          cell("默认max_tokens", g.default_max_tokens),
+          cell("成员数", g.member_count || 0),
+          cell("模型/渠道", (g.models || []).length + " 模型 / " + (g.channel_ids || []).length + " 渠道"),
+          cell("30日消费", "¥" + (g.spend_30d_yuan || "0.000000"), "mono"),
+          act,
+        );
+        tb.append(tr);
+      }
+    }
+
+    function openGroupDialog(g) {
+      $("grp-id").value = g ? String(g.group_id) : "";
+      $("grp-dlg-title").textContent = g ? ("编辑分组 #" + g.group_id + " " + g.name) : "新建分组";
+      $("grp-name").value = g ? g.name : "";
+      $("grp-ratio").value = g ? g.price_ratio_permille : 1000;
+      $("grp-conc").value = g ? g.concurrency_max : 5;
+      $("grp-arr").value = g ? g.arrears_limit_micro : 0;
+      $("grp-maxtok").value = g ? g.default_max_tokens : 4096;
+      $("grp-desc").value = g ? (g.description || "") : "";
+      $("grp-models").value = g ? (g.models || []).map((m) => m.model_id + "," + m.input_micro_per_million + "," + m.output_micro_per_million).join("\n") : "";
+
+      const chBox = $("grp-channels-checks"); chBox.replaceChildren();
+      const selCh = new Set((g && g.channel_ids) || []);
+      for (const ch of cachedAdminChannels) {
+        if (!ch.supports_usage) continue;
+        const lbl = document.createElement("label"); lbl.className = "check-item";
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.value = String(ch.channel_id); cb.checked = selCh.has(ch.channel_id);
+        lbl.append(cb, document.createTextNode(ch.name + " (" + ch.protocol + ")"));
+        chBox.append(lbl);
+      }
+
+      const mBox = $("grp-members-checks"); mBox.replaceChildren();
+      const selMem = new Set((g && g.member_ids) || []);
+      for (const c of cachedAdminCustomers) {
+        const lbl = document.createElement("label"); lbl.className = "check-item";
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.value = String(c.customer_id); cb.checked = selMem.has(c.customer_id);
+        lbl.append(cb, document.createTextNode(c.name + " (#" + c.customer_id + ")"));
+        mBox.append(lbl);
+      }
+      $("group-dialog").showModal();
+    }
+
+    async function loadAdminChannels() {
+      await loadAdminBootstrap();
+      const tb = $("adm-ch-tbody"); tb.replaceChildren();
+      for (const ch of cachedAdminChannels) {
+        const tr = document.createElement("tr");
+        const act = document.createElement("td"); act.setAttribute("data-label", "操作");
+        const probeBtn = document.createElement("button"); probeBtn.type = "button"; probeBtn.className = "sm"; probeBtn.textContent = "探针测活";
+        probeBtn.addEventListener("click", async () => {
+          try {
+            const res = await api("/admin/v1/channels/" + ch.channel_id + "/probe", { method: "POST" });
+            notify(res.healthy ? "探针通过，渠道健康" : ("探针失败: " + res.detail), res.healthy ? "ok" : "err");
+            await loadAdminChannels();
+          } catch (e) { notify(e.message, "err"); }
+        });
+        const healthBtn = document.createElement("button"); healthBtn.type = "button"; healthBtn.className = "sm";
+        healthBtn.textContent = ch.healthy ? "手动熔断" : "手动恢复";
+        healthBtn.addEventListener("click", async () => {
+          await api("/admin/v1/channels/" + ch.channel_id + "/health", { method: "POST", body: JSON.stringify({ healthy: !ch.healthy }) });
+          notify("渠道健康状态已更新"); await loadAdminChannels();
+        });
+        act.append(probeBtn, document.createTextNode(" "), healthBtn);
+        tr.append(
+          headerCell(ch.channel_id, "mono"),
+          cell("名称", ch.name),
+          cell("协议", ch.protocol),
+          cell("Base URL", ch.base_url, "mono"),
+          cell("Key版本", "v" + ch.key_version, "mono"),
+          cell("Usage", ch.supports_usage ? "支持" : "否"),
+          cell("健康", (ch.healthy ? "健康" : "熔断") + " (失败:" + ch.consecutive_failures + ")"),
+          act,
+        );
+        tb.append(tr);
+      }
+    }
+
+    async function loadAdminAudit() {
+      const q = new URLSearchParams({
+        request_id: $("adm-bill-reqid").value.trim(),
+        status: $("adm-bill-status").value,
+        limit: "50",
+      });
+      const [bills, audits] = await Promise.all([
+        api("/admin/v1/bills?" + q.toString()),
+        api("/admin/v1/audit-logs?limit=50"),
+      ]);
+      const btb = $("adm-bills-tbody"); btb.replaceChildren();
+      for (const b of bills.items || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(b.request_id, "mono"), cell("客户", b.customer_id), cell("分组", b.group_id), cell("协议", b.protocol), cell("模型", b.model, "mono"), cell("状态", b.status), cell("Token", b.input_tokens + "/" + b.output_tokens, "mono"), cell("扣费", b.actual_yuan, "mono"), cell("估算", b.is_estimated ? "是" : "否"), cell("IP", b.client_ip || "-", "mono"), cell("时间", fmtTime(b.created_at)));
+        btb.append(tr);
+      }
+      const atb = $("adm-audit-tbody"); atb.replaceChildren();
+      for (const a of audits.items || []) {
+        const tr = document.createElement("tr");
+        tr.append(headerCell(a.audit_id, "mono"), cell("操作者", a.actor_role + "#" + a.actor_id), cell("动作", a.action, "mono"), cell("目标", a.target_type + ":" + a.target_id), cell("细节", a.detail_json, "mono"), cell("IP", a.client_ip || "-", "mono"), cell("时间", fmtTime(a.created_at)));
+        atb.append(tr);
+      }
+    }
+
+    // Navigation wiring
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+        ["bills", "cust-stats", "ledger", "tokens", "groups", "admin"].forEach((name) => {
+          $("panel-" + name).classList.toggle("hidden", name !== tab);
+        });
+        try {
+          if (tab === "bills") await loadBills();
+          if (tab === "cust-stats") await loadCustomerStats();
+          if (tab === "ledger") await loadLedger();
+          if (tab === "tokens") await loadTokens();
+          if (tab === "groups") await loadGroups();
+          if (tab === "admin") await loadAdminStats();
+        } catch (e) { notify(e.message, "err"); }
+      });
+    });
+
+    document.querySelectorAll(".subtab").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const sub = btn.dataset.admtab;
+        document.querySelectorAll(".subtab").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+        ["analytics", "users", "groups", "channels", "audit"].forEach((n) => {
+          $("adm-panel-" + n).classList.toggle("hidden", n !== sub);
+        });
+        try {
+          if (sub === "analytics") await loadAdminStats();
+          if (sub === "users") await loadAdminUsers();
+          if (sub === "groups") await loadAdminGroups();
+          if (sub === "channels") await loadAdminChannels();
+          if (sub === "audit") await loadAdminAudit();
+        } catch (e) { notify(e.message, "err"); }
+      });
+    });
+
+    $("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/console/login", { method: "POST", body: JSON.stringify({ name: $("login-name").value, password: $("login-pass").value }) });
+        $("login-pass").value = "";
+        await loadMe();
+      } catch (err) { notify(err.message, "err"); }
+    });
+    $("logout-btn").addEventListener("click", async () => { await api("/console/logout", { method: "POST" }); await loadMe(); });
+
+    $("refresh-bills").addEventListener("click", () => Promise.all([loadBalance(), loadBills()]).catch((e) => notify(e.message, "err")));
+    $("refresh-cust-stats").addEventListener("click", () => loadCustomerStats().catch((e) => notify(e.message, "err")));
+    $("refresh-ledger").addEventListener("click", () => loadLedger().catch((e) => notify(e.message, "err")));
+    $("refresh-adm-stats").addEventListener("click", () => loadAdminStats().catch((e) => notify(e.message, "err")));
+    $("refresh-adm-users").addEventListener("click", () => loadAdminUsers().catch((e) => notify(e.message, "err")));
+    $("refresh-adm-groups").addEventListener("click", () => loadAdminGroups().catch((e) => notify(e.message, "err")));
+    $("refresh-adm-channels").addEventListener("click", () => loadAdminChannels().catch((e) => notify(e.message, "err")));
+    $("refresh-adm-audit").addEventListener("click", () => loadAdminAudit().catch((e) => notify(e.message, "err")));
+
+    $("usr-check-all").addEventListener("change", (e) => {
+      document.querySelectorAll(".usr-row-chk").forEach((c) => { c.checked = e.target.checked; });
+    });
+
+    $("open-create-token").addEventListener("click", async () => { await loadMyGroupsForTokenDialog(); $("token-dialog").showModal(); });
+    $("token-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const gids = [...$("tok-groups-checks").querySelectorAll("input:checked")].map((i) => parseInt(i.value, 10));
+        const res = await api("/console/tokens", { method: "POST", body: JSON.stringify({ name: $("tok-name").value.trim(), group_ids: gids }) });
+        $("token-dialog").close();
+        $("secret-value").textContent = res.secret;
+        $("secret-dialog").showModal();
+        await loadTokens();
+      } catch (err) { notify(err.message, "err"); }
+    });
+    $("copy-secret").addEventListener("click", () => { navigator.clipboard?.writeText($("secret-value").textContent).then(() => notify("已复制到剪贴板")); });
+    $("close-secret").addEventListener("click", () => { $("secret-value").textContent = ""; $("secret-dialog").close(); });
+
+    $("open-create-customer").addEventListener("click", async () => {
+      await loadAdminBootstrap();
+      const box = $("cust-create-groups"); box.replaceChildren();
+      for (const g of cachedAdminGroups) {
+        const lbl = document.createElement("label"); lbl.className = "check-item";
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.value = String(g.group_id);
+        lbl.append(cb, document.createTextNode(g.name + " (#" + g.group_id + ")"));
+        box.append(lbl);
+      }
+      $("cust-dialog").showModal();
+    });
+    $("cust-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const gids = [...$("cust-create-groups").querySelectorAll("input:checked")].map((i) => parseInt(i.value, 10));
+        await api("/admin/v1/customers", {
+          method: "POST",
+          body: JSON.stringify({ name: $("cust-name").value.trim(), password: $("cust-pass").value, role: "customer", group_ids: gids, group_id: gids[0] || 0, note: $("cust-note").value.trim() }),
+        });
+        $("cust-dialog").close();
+        notify("客户已创建并赠送 0.1 元");
+        await loadAdminUsers();
+      } catch (err) { notify(err.message, "err"); }
+    });
+
+    $("open-batch-group").addEventListener("click", async () => {
+      const checked = [...document.querySelectorAll(".usr-row-chk:checked")].map((c) => parseInt(c.value, 10));
+      if (!checked.length) { notify("请先在列表勾选要统筹的客户", "err"); return; }
+      await loadAdminBootstrap();
+      $("bg-count").textContent = "已勾选 " + checked.length + " 个客户 (ID: " + checked.join(", ") + ")";
+      const sel = $("bg-group"); sel.replaceChildren();
+      for (const g of cachedAdminGroups) {
+        const o = document.createElement("option"); o.value = String(g.group_id); o.textContent = g.name + " (#" + g.group_id + ")";
+        sel.append(o);
+      }
+      $("batch-group-dialog").showModal();
+    });
+    $("batch-group-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const cids = [...document.querySelectorAll(".usr-row-chk:checked")].map((c) => parseInt(c.value, 10));
+        const res = await api("/admin/v1/customers/batch-group", {
+          method: "POST",
+          body: JSON.stringify({ customer_ids: cids, group_id: parseInt($("bg-group").value, 10), mode: $("bg-mode").value }),
+        });
+        $("batch-group-dialog").close();
+        notify("批量分配完成，更新 " + res.updated + " 个客户");
+        await loadAdminUsers();
+      } catch (err) { notify(err.message, "err"); }
+    });
+
+    $("cd-groups-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const gids = [...$("cd-groups-checks").querySelectorAll("input:checked")].map((i) => parseInt(i.value, 10));
+        await api("/admin/v1/customers/" + activeCustomerID + "/groups", {
+          method: "PUT",
+          body: JSON.stringify({ group_ids: gids, primary_group_id: parseInt($("cd-primary-grp").value, 10) || 0 }),
+        });
+        notify("客户分组已更新并零窗口生效");
+        await Promise.all([openCustomerDetail(activeCustomerID), loadAdminUsers()]);
+      } catch (err) { notify(err.message, "err"); }
+    });
+
+    $("cd-token-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const gids = [...$("cd-groups-checks").querySelectorAll("input:checked")].map((i) => parseInt(i.value, 10));
+        const res = await api("/admin/v1/customers/" + activeCustomerID + "/tokens", {
+          method: "POST",
+          body: JSON.stringify({
+            name: $("cd-tok-name").value.trim(),
+            group_ids: gids,
+            concurrency_max: parseInt($("cd-tok-conc").value, 10) || 0,
+            arrears_limit_micro: parseInt($("cd-tok-arr").value, 10),
+          }),
+        });
+        $("secret-value").textContent = res.secret;
+        $("secret-dialog").showModal();
+        await openCustomerDetail(activeCustomerID);
+      } catch (err) { notify(err.message, "err"); }
+    });
+
+    let pwResolve = null;
+    function openPasswordModal(title, desc) {
+      $("pw-dialog-title").textContent = title;
+      $("pw-dialog-desc").textContent = desc;
+      $("pw-input").value = "";
+      $("pw-dialog").showModal();
+      return new Promise((resolve) => { pwResolve = resolve; });
+    }
+    $("pw-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = $("pw-input").value;
+      $("pw-input").value = "";
+      $("pw-dialog").close();
+      if (pwResolve) { const fn = pwResolve; pwResolve = null; fn(val); }
+    });
+    $("pw-dialog").addEventListener("close", () => {
+      if (pwResolve) { const fn = pwResolve; pwResolve = null; fn(""); }
+    });
+
+    $("cd-reset-pw-btn").addEventListener("click", async () => {
+      const pw = await openPasswordModal("重置客户密码", "请输入新密码（6-72 位），重置后该客户旧会话将立即失效。");
+      if (!pw) return;
+      try { await api("/admin/v1/customers/" + activeCustomerID + "/reset-password", { method: "POST", body: JSON.stringify({ password: pw }) }); notify("密码已重置"); }
+      catch (err) { notify(err.message, "err"); }
+    });
+    $("cd-rebuild-btn").addEventListener("click", async () => {
+      try { await api("/admin/v1/customers/" + activeCustomerID + "/rebuild-balance", { method: "POST" }); notify("余额已按 PG 重建"); await openCustomerDetail(activeCustomerID); }
+      catch (err) { notify(err.message, "err"); }
+    });
+
+    $("open-recharge").addEventListener("click", () => $("recharge-dialog").showModal());
+    $("recharge-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const cid = parseInt($("rc-cid").value, 10);
+        await api("/admin/v1/customers/" + cid + "/recharge", {
+          method: "POST",
+          body: JSON.stringify({ amount_yuan: $("rc-yuan").value.trim(), kind: $("rc-kind").value, note: $("rc-note").value.trim() }),
+        });
+        $("recharge-dialog").close();
+        notify("入账成功");
+        await Promise.all([loadAdminUsers(), loadBalance()]);
+      } catch (err) { notify(err.message, "err"); }
+    });
+
+    $("open-create-group").addEventListener("click", async () => { await loadAdminBootstrap(); openGroupDialog(null); });
+    $("group-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        let gid = parseInt($("grp-id").value, 10);
+        const payload = {
+          name: $("grp-name").value.trim(),
+          description: $("grp-desc").value.trim(),
+          price_ratio_permille: parseInt($("grp-ratio").value, 10),
+          concurrency_max: parseInt($("grp-conc").value, 10),
+          arrears_limit_micro: parseInt($("grp-arr").value, 10),
+          default_max_tokens: parseInt($("grp-maxtok").value, 10),
+        };
+        if (!gid) {
+          const created = await api("/admin/v1/groups", { method: "POST", body: JSON.stringify(payload) });
+          gid = created.ID || created.group_id;
+        } else {
+          await api("/admin/v1/groups/" + gid, { method: "PATCH", body: JSON.stringify(payload) });
+        }
+        const models = $("grp-models").value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => {
+          const parts = line.split(",").map((p) => p.trim());
+          return { model_id: parts[0], input_micro_per_million: parseInt(parts[1] || "0", 10), output_micro_per_million: parseInt(parts[2] || "0", 10) };
+        });
+        const chIDs = [...$("grp-channels-checks").querySelectorAll("input:checked")].map((i) => parseInt(i.value, 10));
+        const memIDs = [...$("grp-members-checks").querySelectorAll("input:checked")].map((i) => parseInt(i.value, 10));
+        await Promise.all([
+          api("/admin/v1/groups/" + gid + "/models", { method: "PUT", body: JSON.stringify({ models }) }),
+          api("/admin/v1/groups/" + gid + "/channels", { method: "PUT", body: JSON.stringify({ channel_ids: chIDs }) }),
+          api("/admin/v1/groups/" + gid + "/members", { method: "PUT", body: JSON.stringify({ customer_ids: memIDs }) }),
+        ]);
+        $("group-dialog").close();
+        notify("分组配置与成员同步保存成功");
+        await loadAdminGroups();
+      } catch (err) { notify(err.message, "err"); }
+    });
+
+    $("open-create-channel").addEventListener("click", () => $("channel-dialog").showModal());
+    $("channel-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const models = $("ch-models").value.split(",").map((s) => s.trim()).filter(Boolean);
+        await api("/admin/v1/channels", {
+          method: "POST",
+          body: JSON.stringify({ name: $("ch-name").value.trim(), protocol: $("ch-proto").value, base_url: $("ch-url").value.trim(), api_key: $("ch-key").value, models, supports_usage: $("ch-usage").checked }),
+        });
+        $("ch-key").value = "";
+        $("channel-dialog").close();
+        notify("渠道已加密保存");
+        await loadAdminChannels();
+      } catch (err) { notify(err.message, "err"); }
+    });
+
+    $("open-rotate-mk").addEventListener("click", async () => {
+      const pw = await openPasswordModal("轮换 Master Key", "敏感操作：请输入当前管理员密码确认轮换全部上游渠道密文密钥。");
+      if (!pw) return;
+      try {
+        const res = await api("/admin/v1/master-key/rotate", { method: "POST", body: JSON.stringify({ admin_password: pw }) });
+        notify("Master Key 已轮换至 v" + res.new_version + "（重加密渠道数: " + res.reencrypted_rows + "）");
+        await loadAdminChannels();
+      } catch (err) { notify(err.message, "err"); }
+    });
+
+    loadMe();
+  </script>
+</body>
+</html>
