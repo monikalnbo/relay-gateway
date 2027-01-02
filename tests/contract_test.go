@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -2486,4 +2487,135 @@ func TestV2SelfRegisterAntiAbusePricingAffRedeemOptions(t *testing.T) {
 		t.Fatalf("GET /console/aff mismatch: %d %s", wAff.Code, wAff.Body.String())
 	}
 }
+
+func TestBinarySessionCookieAndAdminLoginIsolation(t *testing.T) {
+	env := newTestEnv(t, nil, "")
+
+	// 1) Reserved privileged usernames cannot be self-registered (any case or separator prefix)
+	for _, badName := range []string{"admin", "Administrator", "ROOT", "superadmin", "admin_ops", "sysadmin", "root-01"} {
+		r := httptest.NewRequest(http.MethodPost, "/console/register",
+			strings.NewReader(fmt.Sprintf(`{"name":%q,"email":"spoof@example.com","password":"password123"}`, badName)))
+		r.RemoteAddr = "198.51.100.7:1234"
+		w := httptest.NewRecorder()
+		env.handler.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("reserved username %q must be rejected with 400, got %d %s", badName, w.Code, w.Body.String())
+		}
+	}
+
+	// 2) SQLi payloads and case-mismatched admin identifier are rejected without info leak
+	for _, sqli := range []string{"admin' OR '1'='1", "admin'--", "\" OR 1=1 --", "ADMIN"} {
+		r := httptest.NewRequest(http.MethodPost, "/console/admin/login",
+			strings.NewReader(fmt.Sprintf(`{"name":%q,"password":"secret123"}`, sqli)))
+		r.RemoteAddr = "198.51.100.8:2222"
+		w := httptest.NewRecorder()
+		env.handler.ServeHTTP(w, r)
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("SQLi/case-mismatch admin probe %q must return 401, got %d %s", sqli, w.Code, w.Body.String())
+		}
+	}
+
+	// 3) Regular customer cannot log into /console/admin/login even with valid password -> 403 + no cookie
+	rCustOnAdm := httptest.NewRequest(http.MethodPost, "/console/admin/login",
+		strings.NewReader(`{"name":"alice","password":"passwordA"}`))
+	rCustOnAdm.RemoteAddr = "198.51.100.9:3333"
+	wCustOnAdm := httptest.NewRecorder()
+	env.handler.ServeHTTP(wCustOnAdm, rCustOnAdm)
+	if wCustOnAdm.Code != http.StatusForbidden {
+		t.Fatalf("customer calling /console/admin/login must get 403, got %d %s", wCustOnAdm.Code, wCustOnAdm.Body.String())
+	}
+	if len(wCustOnAdm.Result().Cookies()) != 0 {
+		t.Fatalf("denied admin login must not issue cookies")
+	}
+
+	// 4) Admin calling /console/login with portal="customer" is rejected -> 403 + no cookie
+	rAdmOnCust := httptest.NewRequest(http.MethodPost, "/console/login",
+		strings.NewReader(`{"name":"admin","password":"secret123","portal":"customer"}`))
+	rAdmOnCust.RemoteAddr = "198.51.100.10:4444"
+	wAdmOnCust := httptest.NewRecorder()
+	env.handler.ServeHTTP(wAdmOnCust, rAdmOnCust)
+	if wAdmOnCust.Code != http.StatusForbidden {
+		t.Fatalf("admin on customer portal must get 403, got %d %s", wAdmOnCust.Code, wAdmOnCust.Body.String())
+	}
+	if len(wAdmOnCust.Result().Cookies()) != 0 {
+		t.Fatalf("portal-blocked admin login must not issue cookies")
+	}
+
+	// 5) Customer logs in via customer portal -> receives 88-char binary RGB2 cookie (zero JSON / zero '.')
+	rCust := httptest.NewRequest(http.MethodPost, "/console/login",
+		strings.NewReader(`{"name":"alice","password":"passwordA","portal":"customer"}`))
+	rCust.RemoteAddr = "198.51.100.11:5555"
+	wCust := httptest.NewRecorder()
+	env.handler.ServeHTTP(wCust, rCust)
+	if wCust.Code != http.StatusOK {
+		t.Fatalf("customer login failed: %d %s", wCust.Code, wCust.Body.String())
+	}
+	custCookie := wCust.Result().Cookies()[0]
+	if len(custCookie.Value) != 88 || strings.Contains(custCookie.Value, ".") {
+		t.Fatalf("expected 88-char packed binary cookie without '.', got len=%d %q", len(custCookie.Value), custCookie.Value)
+	}
+	rawCust, err := base64.RawURLEncoding.DecodeString(custCookie.Value)
+	if err != nil || len(rawCust) != 66 || string(rawCust[:4]) != "RGB2" || rawCust[4] != 2 || rawCust[13] != 'C' {
+		t.Fatalf("unexpected binary session frame header/role: err=%v len=%d header=%q", err, len(rawCust), rawCust[:5])
+	}
+
+	// Tamper role byte 'C' -> 'A' in binary frame -> Verify & RequireAuth must reject
+	tampered := append([]byte(nil), rawCust...)
+	tampered[13] = 'A'
+	tamperedToken := base64.RawURLEncoding.EncodeToString(tampered)
+	if _, err := env.signer.Verify(tamperedToken); err == nil {
+		t.Fatalf("tampered role byte in binary frame MUST fail HMAC verification")
+	}
+	if _, err := env.signer.Verify("eyJjaWQiOjEsInJvbGUiOiJhZG1pbiJ9.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"); err == nil {
+		t.Fatalf("legacy JSON-style cookie MUST be rejected")
+	}
+
+	// Signed cookie whose binary role ('A') disagrees with DB role ('customer') MUST fail RequireAuth
+	mismatchedTok, err := env.signer.Sign(ports.SessionClaims{
+		CustomerID:   env.custA.ID,
+		Role:         customer.RoleAdmin,
+		TokenVersion: env.custA.TokenVersion,
+		ExpiresAt:    time.Now().UTC().Add(time.Hour).Unix(),
+	})
+	if err != nil {
+		t.Fatalf("sign failed: %v", err)
+	}
+	rMis := httptest.NewRequest(http.MethodGet, "/console/me", nil)
+	rMis.AddCookie(&http.Cookie{Name: console.SessionCookieName, Value: mismatchedTok})
+	wMis := httptest.NewRecorder()
+	env.handler.ServeHTTP(wMis, rMis)
+	if wMis.Code != http.StatusUnauthorized {
+		t.Fatalf("role-mismatched binary cookie must be rejected 401, got %d %s", wMis.Code, wMis.Body.String())
+	}
+
+	// 6) Genuine admin logs in via /console/admin/login -> gets 'A' binary cookie & sees audit trail
+	rAdm := httptest.NewRequest(http.MethodPost, "/console/admin/login",
+		strings.NewReader(`{"name":"admin","password":"secret123"}`))
+	rAdm.RemoteAddr = "198.51.100.12:6666"
+	wAdm := httptest.NewRecorder()
+	env.handler.ServeHTTP(wAdm, rAdm)
+	if wAdm.Code != http.StatusOK {
+		t.Fatalf("admin login failed: %d %s", wAdm.Code, wAdm.Body.String())
+	}
+	admCookie := wAdm.Result().Cookies()[0]
+	rawAdm, err := base64.RawURLEncoding.DecodeString(admCookie.Value)
+	if err != nil || len(rawAdm) != 66 || rawAdm[13] != 'A' {
+		t.Fatalf("expected admin binary role 'A', got %v len=%d", err, len(rawAdm))
+	}
+	rOpts := httptest.NewRequest(http.MethodGet, "/admin/v1/options", nil)
+	rOpts.AddCookie(admCookie)
+	wOpts := httptest.NewRecorder()
+	env.handler.ServeHTTP(wOpts, rOpts)
+	if wOpts.Code != http.StatusOK {
+		t.Fatalf("admin /admin/v1/options failed: %d %s", wOpts.Code, wOpts.Body.String())
+	}
+	rAudit := httptest.NewRequest(http.MethodGet, "/admin/v1/audit-logs", nil)
+	rAudit.AddCookie(admCookie)
+	wAudit := httptest.NewRecorder()
+	env.handler.ServeHTTP(wAudit, rAudit)
+	if wAudit.Code != http.StatusOK || !strings.Contains(wAudit.Body.String(), "auth.admin_login_denied") || !strings.Contains(wAudit.Body.String(), `"auth.admin_login"`) {
+		t.Fatalf("expected admin login & denied audit entries, got %d %s", wAudit.Code, wAudit.Body.String())
+	}
+}
+
 

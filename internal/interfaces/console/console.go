@@ -2,6 +2,7 @@ package console
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -196,6 +197,10 @@ func (h *Handler) RequireAuth(requireAdmin bool, next http.HandlerFunc) http.Han
 			h.writeErr(w, r, shared.NewSafeError(shared.ErrUnauthorized, "会话已失效，请重新登录"))
 			return
 		}
+		if cust.Role != claims.Role {
+			h.writeErr(w, r, shared.NewSafeError(shared.ErrUnauthorized, "会话角色校验失败，请重新登录"))
+			return
+		}
 		if requireAdmin && cust.Role != customer.RoleAdmin {
 			h.writeErr(w, r, shared.NewSafeError(shared.ErrForbidden, "需要管理员权限"))
 			return
@@ -331,11 +336,38 @@ func (h *Handler) issueSessionCookie(w http.ResponseWriter, cust customer.Custom
 	return nil
 }
 
+func constantTimeLoginMatch(loginID string, cust customer.Customer) bool {
+	nameMatch := subtle.ConstantTimeCompare([]byte(loginID), []byte(cust.Name)) == 1
+	emailMatch := false
+	if cust.Email != "" {
+		emailMatch = subtle.ConstantTimeCompare([]byte(strings.ToLower(loginID)), []byte(strings.ToLower(cust.Email))) == 1
+	}
+	return nameMatch || emailMatch
+}
+
+func (h *Handler) recordAuthAudit(ctx context.Context, r *http.Request, cust customer.Customer, action string, detail map[string]any) {
+	if h.Admin == nil || h.Admin.Audit == nil {
+		return
+	}
+	b, _ := json.Marshal(detail)
+	_ = h.Admin.Audit.Append(ctx, ports.AuditEntry{
+		ActorID:    cust.ID,
+		ActorRole:  string(cust.Role),
+		Action:     action,
+		TargetType: "customer",
+		TargetID:   strconv.FormatInt(cust.ID, 10),
+		DetailJSON: string(b),
+		ClientIP:   h.clientIP(r),
+		RequestID:  h.reqID(r),
+	})
+}
+
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name     string `json:"name"`
 		Login    string `json:"login"`
 		Password string `json:"password"`
+		Portal   string `json:"portal"`
 	}
 	if !h.decodeJSON(w, r, &in) {
 		return
@@ -361,6 +393,11 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if loginID == "" || in.Password == "" {
+		lim.recordFail(ipKey)
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrUnauthorized, "用户名或密码错误"))
+		return
+	}
 
 	cust, err := h.Customers.GetByLogin(r.Context(), loginID)
 	if err != nil {
@@ -375,6 +412,108 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		h.writeErr(w, r, shared.NewSafeError(shared.ErrUnauthorized, "用户名或密码错误"))
 		return
 	}
+	if !constantTimeLoginMatch(loginID, cust) {
+		lim.recordFail(ipKey)
+		lim.recordFail(userKey)
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrUnauthorized, "用户名或密码错误"))
+		return
+	}
+	if cust.Status == customer.StatusFrozen {
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrForbidden, "账号已冻结"))
+		return
+	}
+
+	portal := strings.ToLower(strings.TrimSpace(in.Portal))
+	switch portal {
+	case "customer":
+		if cust.Role == customer.RoleAdmin {
+			h.writeErr(w, r, shared.NewSafeError(shared.ErrForbidden, "管理员账号请通过「管理员独立入口」登录"))
+			return
+		}
+	case "admin":
+		if cust.Role != customer.RoleAdmin {
+			lim.recordFail(ipKey)
+			lim.recordFail(userKey)
+			h.recordAuthAudit(r.Context(), r, cust, "auth.admin_login_denied", map[string]any{"portal": "customer_login_endpoint", "login": loginID})
+			h.writeErr(w, r, shared.NewSafeError(shared.ErrForbidden, "非管理员账号禁止登录管理后台"))
+			return
+		}
+	}
+	lim.clear(userKey)
+
+	if err := h.issueSessionCookie(w, cust); err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, customerDTO(cust))
+}
+
+// AdminLogin 管理员独立登录端点：严格校验二进制标识符与 admin 角色，拒绝普通客户冒领。
+func (h *Handler) AdminLogin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name     string `json:"name"`
+		Login    string `json:"login"`
+		Password string `json:"password"`
+	}
+	if !h.decodeJSON(w, r, &in) {
+		return
+	}
+	loginID := strings.TrimSpace(in.Name)
+	if loginID == "" {
+		loginID = strings.TrimSpace(in.Login)
+	}
+	ip := h.clientIP(r)
+	lim := h.getLimiter()
+	ipKey := "admin_ip:" + ip
+	userKey := "admin_user:" + ip + ":" + strings.ToLower(loginID)
+	if !lim.allow(ipKey, 15, 5*time.Minute) || !lim.allow(userKey, 6, 5*time.Minute) {
+		if h.Metrics != nil {
+			h.Metrics.RecordAlert("warn", "admin_login_rate_limited", "管理员登录失败次数过多触发限流: "+loginID)
+		}
+		h.writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error": map[string]any{
+				"code":       "rate_limited",
+				"message":    "管理员登录尝试过于频繁，请 5 分钟后再试",
+				"request_id": h.reqID(r),
+			},
+		})
+		return
+	}
+	if loginID == "" || in.Password == "" {
+		lim.recordFail(ipKey)
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrUnauthorized, "管理员账号或密码错误"))
+		return
+	}
+
+	cust, err := h.Customers.GetByLogin(r.Context(), loginID)
+	if err != nil {
+		lim.recordFail(ipKey)
+		lim.recordFail(userKey)
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrUnauthorized, "管理员账号或密码错误"))
+		return
+	}
+	if err := h.Hasher.Compare(cust.PasswordHash, in.Password); err != nil {
+		lim.recordFail(ipKey)
+		lim.recordFail(userKey)
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrUnauthorized, "管理员账号或密码错误"))
+		return
+	}
+	if !constantTimeLoginMatch(loginID, cust) {
+		lim.recordFail(ipKey)
+		lim.recordFail(userKey)
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrUnauthorized, "管理员账号或密码错误"))
+		return
+	}
+	if cust.Role != customer.RoleAdmin {
+		lim.recordFail(ipKey)
+		lim.recordFail(userKey)
+		if h.Metrics != nil {
+			h.Metrics.RecordAlert("warn", "admin_impersonation_blocked", "非管理员账号尝试登录管理员入口: "+loginID)
+		}
+		h.recordAuthAudit(r.Context(), r, cust, "auth.admin_login_denied", map[string]any{"login": loginID, "role": string(cust.Role)})
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrForbidden, "非管理员账号禁止登录管理后台"))
+		return
+	}
 	if cust.Status == customer.StatusFrozen {
 		h.writeErr(w, r, shared.NewSafeError(shared.ErrForbidden, "账号已冻结"))
 		return
@@ -385,6 +524,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		h.writeErr(w, r, err)
 		return
 	}
+	h.recordAuthAudit(r.Context(), r, cust, "auth.admin_login", map[string]any{"login": loginID})
 	h.writeJSON(w, http.StatusOK, customerDTO(cust))
 }
 

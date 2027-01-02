@@ -23,6 +23,21 @@ import (
 
 var validUsernameRe = regexp.MustCompile(`^[a-zA-Z0-9_.\-\p{Han}]{2,32}$`)
 
+func isReservedUsername(name string) bool {
+	low := strings.ToLower(strings.TrimSpace(name))
+	switch low {
+	case "admin", "administrator", "root", "superadmin", "superuser",
+		"system", "sysadmin", "operator", "owner", "staff", "security", "audit":
+		return true
+	}
+	for _, p := range []string{"admin_", "admin-", "admin.", "root_", "root-", "sysadmin_", "sys_", "super_"} {
+		if strings.HasPrefix(low, p) {
+			return true
+		}
+	}
+	return false
+}
+
 func validateEmail(raw string, required bool) (string, error) {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	if s == "" {
@@ -76,6 +91,9 @@ func (a *Admin) RegisterCustomer(ctx context.Context, in RegisterInput) (Registe
 	name := strings.TrimSpace(in.Name)
 	if !validUsernameRe.MatchString(name) {
 		return RegisterResult{}, shared.NewParamError("name", "用户名需为 2-32 位字母、数字、下划线或汉字")
+	}
+	if isReservedUsername(name) {
+		return RegisterResult{}, shared.NewParamError("name", "该用户名属于系统保留身份，禁止公开注册")
 	}
 	if err := validatePasswordLength(in.Password); err != nil {
 		return RegisterResult{}, err

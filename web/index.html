@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Relay Gateway — 原生兼容 OpenAI、Anthropic Claude Code 与 Google Gemini 的高精度多账户企业级大模型中转控制台">
   <meta name="color-scheme" content="light dark">
   <script>
     (() => {
@@ -13,44 +14,71 @@
       } catch {}
     })();
   </script>
-  <title>Relay Gateway · 通用大模型中转控制台</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230284c7'%3E%3Crect width='24' height='24' rx='6'/%3E%3Cpath d='M12 4L5 8l7 4 7-4-7-4zm-7 8l7 4 7-4m-7 8l7-4' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+  <title>Relay Gateway · 通用大模型智能中转控制台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231c1917'/%3E%3Cpath d='M12 4.5L5.5 8.2 12 12l6.5-3.8L12 4.5z' fill='%23e5c896'/%3E%3Cpath d='M5.5 12.2L12 16l6.5-3.8M5.5 16L12 19.8 18.5 16' stroke='%23f5f2ed' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #f4f6fa;
-      --bg-subtle: #eaeff6;
+      /* 温润丝绒象牙白 + 曜石金 + 多模型宝石色系（Light Mode） */
+      --bg: #f7f5f0;
+      --bg-subtle: #efeae2;
       --surface: #ffffff;
-      --surface-alt: #f8fafc;
+      --surface-alt: #fbf9f5;
       --surface-elevated: #ffffff;
-      --border: #e2e8f0;
-      --border-strong: #cbd5e1;
-      --text: #0f172a;
-      --text-secondary: #334155;
-      --muted: #64748b;
-      --accent: #0284c7;
-      --accent-hover: #0369a1;
-      --accent-soft: #e0f2fe;
-      --accent-contrast: #ffffff;
+      --border: #e6dfd5;
+      --border-strong: #d4cabd;
+      --text: #1c1917;
+      --text-secondary: #44403c;
+      --muted: #78716c;
+
+      /* 主交互与轻奢暖金层级 */
+      --brand-btn: #1c1917;
+      --brand-btn-hover: #2d2926;
+      --brand-btn-ink: #faf8f4;
+      --accent: #a66a2e;
+      --accent-hover: #8d5721;
+      --accent-soft: rgba(166, 106, 46, 0.11);
+      --accent-contrast: #faf8f4;
+
+      /* 多模型/功能宝石色点缀（打破单调单一蓝灰） */
+      --emerald: #0f8b66;
+      --emerald-soft: #e6f6f0;
+      --coral: #c85a3f;
+      --coral-soft: #fceee9;
+      --azure: #2563eb;
+      --azure-soft: #ebf2fe;
+      --rose: #be3e62;
+      --rose-soft: #fcebf0;
+      --teal: #0e7490;
+      --teal-soft: #e6f5f9;
+
+      /* 状态语义色 */
       --ok: #15803d;
-      --ok-soft: #dcfce7;
+      --ok-soft: #e5f6eb;
       --warn: #b45309;
-      --warn-soft: #fef3c7;
-      --danger: #dc2626;
-      --danger-soft: #fee2e2;
-      --code-bg: #f1f5f9;
-      --code-text: #0f172a;
-      --code-kw: #0369a1;
-      --code-str: #0f766e;
-      --code-comment: #64748b;
-      --radius-sm: 6px;
-      --radius: 10px;
-      --radius-lg: 14px;
-      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-      --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-      --shadow-md: 0 8px 24px -4px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
-      --shadow-lg: 0 20px 45px -10px rgba(15, 23, 42, 0.16);
+      --warn-soft: #fef3dc;
+      --danger: #be123c;
+      --danger-soft: #fde8ee;
+
+      /* 终端代码块表面（深邃丝绒石墨，昼夜一致精致阅读体验） */
+      --code-bg: #18171c;
+      --code-bar: #222128;
+      --code-text: #edeae4;
+      --code-kw: #e5c896;
+      --code-str: #6ee7b7;
+      --code-comment: #8b8780;
+
+      /* 层次与柔和阴影 */
+      --radius-sm: 8px;
+      --radius: 12px;
+      --radius-lg: 16px;
+      --shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.04);
+      --shadow-sm: 0 2px 8px -2px rgba(28, 25, 23, 0.06), 0 1px 2px rgba(28, 25, 23, 0.04);
+      --shadow-md: 0 12px 32px -8px rgba(28, 25, 23, 0.10), 0 2px 8px rgba(28, 25, 23, 0.04);
+      --shadow-lg: 0 24px 56px -12px rgba(28, 25, 23, 0.18);
+
       --sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      --serif-accent: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
       --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
@@ -61,69 +89,107 @@
     @media (prefers-color-scheme: dark) {
       :root:has(> head > meta[name="color-scheme"][content="light dark"]) {
         color-scheme: dark;
-        --bg: #0b0f17;
-        --bg-subtle: #0f1521;
-        --surface: #131a26;
-        --surface-alt: #182131;
-        --surface-elevated: #1c2738;
-        --border: #243044;
-        --border-strong: #32425c;
-        --text: #f1f5f9;
-        --text-secondary: #cbd5e1;
-        --muted: #94a3b8;
-        --accent: #38bdf8;
-        --accent-hover: #0ea5e9;
-        --accent-soft: rgba(56, 189, 248, 0.14);
-        --accent-contrast: #06131f;
+        --bg: #0c0d11;
+        --bg-subtle: #14161e;
+        --surface: #161821;
+        --surface-alt: #1b1e29;
+        --surface-elevated: #212533;
+        --border: #272b3a;
+        --border-strong: #373d52;
+        --text: #f5f2ed;
+        --text-secondary: #d4cfc7;
+        --muted: #989289;
+
+        --brand-btn: #e5c896;
+        --brand-btn-hover: #eed6ad;
+        --brand-btn-ink: #16130f;
+        --accent: #e5c896;
+        --accent-hover: #edd6ad;
+        --accent-soft: rgba(229, 200, 150, 0.13);
+        --accent-contrast: #16130f;
+
+        --emerald: #34d399;
+        --emerald-soft: rgba(52, 211, 153, 0.14);
+        --coral: #e8876e;
+        --coral-soft: rgba(232, 135, 110, 0.14);
+        --azure: #60a5fa;
+        --azure-soft: rgba(96, 165, 250, 0.14);
+        --rose: #f47296;
+        --rose-soft: rgba(244, 114, 150, 0.14);
+        --teal: #2dd4bf;
+        --teal-soft: rgba(45, 212, 191, 0.14);
+
         --ok: #34d399;
         --ok-soft: rgba(52, 211, 153, 0.14);
         --warn: #fbbf24;
         --warn-soft: rgba(251, 191, 36, 0.14);
-        --danger: #f87171;
-        --danger-soft: rgba(248, 113, 113, 0.14);
-        --code-bg: #0c121c;
-        --code-text: #e2e8f0;
-        --code-kw: #38bdf8;
-        --code-str: #34d399;
-        --code-comment: #64748b;
-        --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
-        --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.32);
-        --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
-        --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.58);
+        --danger: #fb7185;
+        --danger-soft: rgba(251, 113, 133, 0.14);
+
+        --code-bg: #0f1016;
+        --code-bar: #171923;
+        --code-text: #ebe6de;
+        --code-kw: #e5c896;
+        --code-str: #6ee7b7;
+        --code-comment: #7c7870;
+
+        --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.34);
+        --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.38);
+        --shadow-md: 0 14px 34px rgba(0, 0, 0, 0.48);
+        --shadow-lg: 0 28px 64px rgba(0, 0, 0, 0.65);
       }
     }
 
     :root:has(> head > meta[name="color-scheme"][content="dark"]) {
       color-scheme: dark;
-      --bg: #0b0f17;
-      --bg-subtle: #0f1521;
-      --surface: #131a26;
-      --surface-alt: #182131;
-      --surface-elevated: #1c2738;
-      --border: #243044;
-      --border-strong: #32425c;
-      --text: #f1f5f9;
-      --text-secondary: #cbd5e1;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-hover: #0ea5e9;
-      --accent-soft: rgba(56, 189, 248, 0.14);
-      --accent-contrast: #06131f;
+      --bg: #0c0d11;
+      --bg-subtle: #14161e;
+      --surface: #161821;
+      --surface-alt: #1b1e29;
+      --surface-elevated: #212533;
+      --border: #272b3a;
+      --border-strong: #373d52;
+      --text: #f5f2ed;
+      --text-secondary: #d4cfc7;
+      --muted: #989289;
+
+      --brand-btn: #e5c896;
+      --brand-btn-hover: #eed6ad;
+      --brand-btn-ink: #16130f;
+      --accent: #e5c896;
+      --accent-hover: #edd6ad;
+      --accent-soft: rgba(229, 200, 150, 0.13);
+      --accent-contrast: #16130f;
+
+      --emerald: #34d399;
+      --emerald-soft: rgba(52, 211, 153, 0.14);
+      --coral: #e8876e;
+      --coral-soft: rgba(232, 135, 110, 0.14);
+      --azure: #60a5fa;
+      --azure-soft: rgba(96, 165, 250, 0.14);
+      --rose: #f47296;
+      --rose-soft: rgba(244, 114, 150, 0.14);
+      --teal: #2dd4bf;
+      --teal-soft: rgba(45, 212, 191, 0.14);
+
       --ok: #34d399;
       --ok-soft: rgba(52, 211, 153, 0.14);
       --warn: #fbbf24;
       --warn-soft: rgba(251, 191, 36, 0.14);
-      --danger: #f87171;
-      --danger-soft: rgba(248, 113, 113, 0.14);
-      --code-bg: #0c121c;
-      --code-text: #e2e8f0;
-      --code-kw: #38bdf8;
-      --code-str: #34d399;
-      --code-comment: #64748b;
-      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
-      --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.32);
-      --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
-      --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.58);
+      --danger: #fb7185;
+      --danger-soft: rgba(251, 113, 133, 0.14);
+
+      --code-bg: #0f1016;
+      --code-bar: #171923;
+      --code-text: #ebe6de;
+      --code-kw: #e5c896;
+      --code-str: #6ee7b7;
+      --code-comment: #7c7870;
+
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.34);
+      --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.38);
+      --shadow-md: 0 14px 34px rgba(0, 0, 0, 0.48);
+      --shadow-lg: 0 28px 64px rgba(0, 0, 0, 0.65);
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -136,9 +202,14 @@
     body {
       margin: 0;
       font-family: var(--sans);
-      background: var(--bg);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 68% 42% at 8% -4%, color-mix(in srgb, var(--coral) 10%, transparent), transparent 70%),
+        radial-gradient(ellipse 52% 34% at 50% 4%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 72%),
+        radial-gradient(ellipse 58% 42% at 94% 2%, color-mix(in srgb, var(--emerald) 9%, transparent), transparent 72%);
+      background-repeat: no-repeat;
       color: var(--text);
-      line-height: 1.55;
+      line-height: 1.56;
       font-size: 14px;
       min-height: 100dvh;
       display: flex;
@@ -149,17 +220,17 @@
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
 
-    /* Top Bar */
+    /* ==================== 顶部玻璃态导航栏 ==================== */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 30;
-      height: 58px;
-      background: color-mix(in srgb, var(--surface) 88%, transparent);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      height: 62px;
+      background: color-mix(in srgb, var(--surface) 84%, transparent);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
       border-bottom: 1px solid var(--border);
-      padding: 0 1.25rem;
+      padding: 0 1.4rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -169,32 +240,34 @@
     .topbar-left, .topbar-right {
       display: flex;
       align-items: center;
-      gap: 0.65rem;
+      gap: 0.55rem;
       min-inline-size: 0;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 0.65rem;
+      gap: 0.7rem;
       font-weight: 700;
-      font-size: 0.98rem;
-      letter-spacing: -0.015em;
+      font-size: 1.02rem;
+      letter-spacing: -0.02em;
       color: var(--text);
       min-inline-size: 0;
+      cursor: pointer;
     }
 
     .brand-mark {
-      width: 30px;
-      height: 30px;
-      border-radius: 8px;
-      background: var(--accent);
-      color: var(--accent-contrast);
+      width: 35px;
+      height: 35px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #272320, #12100f);
+      border: 1px solid rgba(229, 200, 150, 0.42);
+      color: #e5c896;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      box-shadow: var(--shadow-xs);
+      box-shadow: var(--shadow-sm);
     }
 
     .brand-meta {
@@ -207,40 +280,61 @@
     .brand-meta small {
       color: var(--muted);
       font-weight: 500;
-      font-size: 0.72rem;
-      letter-spacing: 0.01em;
+      font-size: 0.71rem;
+      letter-spacing: 0.015em;
     }
 
-    .mobile-only-btn { display: none; }
+    .portal-entry-btn {
+      background: var(--surface-alt);
+      border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+      color: var(--text);
+      font-weight: 600;
+    }
+    .portal-entry-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .admin-entry-btn {
+      background: linear-gradient(135deg, #231f1c, #131110);
+      color: #e5c896;
+      border: 1px solid rgba(229, 200, 150, 0.4);
+      font-weight: 600;
+      box-shadow: var(--shadow-xs);
+    }
+    .admin-entry-btn:hover:not(:disabled) {
+      background: linear-gradient(135deg, #322c27, #1c1917);
+      color: #f3dcaf;
+      border-color: #e5c896;
+      box-shadow: var(--shadow-sm);
+    }
 
     @media (max-width: 920px) {
       .topbar { padding: 0 0.85rem; gap: 0.45rem; }
       .brand-meta small { display: none; }
-      .mobile-only-btn.has-session { display: inline-flex; }
     }
 
     @media (max-width: 720px) {
       .topbar {
         height: auto;
         min-height: 54px;
-        padding: 0.45rem 0.85rem;
+        padding: 0.48rem 0.85rem;
         flex-wrap: wrap;
       }
       .topbar-left { flex: 1 1 auto; }
-      .topbar-right { gap: 0.35rem; flex-wrap: wrap; }
-      body.is-auth #nav-public-pricing,
-      body.is-auth #nav-public-docs,
-      body.is-auth #user-bar { display: none !important; }
-      #theme-select { max-width: 108px; padding-inline: 0.42rem; }
+      .topbar-right { gap: 0.35rem; flex-wrap: wrap; width: 100%; justify-content: flex-end; }
+      body.is-auth #public-nav-group { display: none !important; }
+      #theme-select { max-width: 104px; padding-inline: 0.4rem; }
     }
 
-    /* Buttons & Inputs */
+    /* ==================== 按钮与表单控件 ==================== */
     button, .btn {
       font: inherit;
       font-weight: 500;
       font-size: 0.84rem;
-      padding: 0.44rem 0.85rem;
-      min-block-size: 32px;
+      padding: 0.46rem 0.92rem;
+      min-block-size: 34px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       background: var(--surface);
@@ -250,17 +344,22 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 0.4rem;
-      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+      gap: 0.42rem;
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
     }
 
     button:hover:not(:disabled) {
       background: var(--surface-alt);
       border-color: var(--border-strong);
+      box-shadow: var(--shadow-xs);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(0.5px);
     }
 
     button:disabled {
-      opacity: 0.5;
+      opacity: 0.48;
       cursor: not-allowed;
     }
 
@@ -270,37 +369,40 @@
     }
 
     button.sm {
-      padding: 0.25rem 0.58rem;
-      min-block-size: 26px;
+      padding: 0.28rem 0.62rem;
+      min-block-size: 27px;
       font-size: 0.78rem;
-      border-radius: 6px;
+      border-radius: 7px;
     }
 
     button.ghost {
       border-color: transparent;
       background: transparent;
       color: var(--text-secondary);
+      box-shadow: none;
     }
     button.ghost:hover:not(:disabled) {
-      background: var(--surface-alt);
+      background: var(--bg-subtle);
       color: var(--text);
+      box-shadow: none;
     }
 
     button.primary {
-      background: var(--accent);
-      color: var(--accent-contrast);
-      border-color: var(--accent);
+      background: var(--brand-btn);
+      color: var(--brand-btn-ink);
+      border-color: var(--brand-btn);
       font-weight: 600;
-      box-shadow: var(--shadow-xs);
+      box-shadow: var(--shadow-sm);
     }
     button.primary:hover:not(:disabled) {
-      background: var(--accent-hover);
-      border-color: var(--accent-hover);
+      background: var(--brand-btn-hover);
+      border-color: var(--brand-btn-hover);
+      box-shadow: var(--shadow-md);
     }
 
     button.danger {
       color: var(--danger);
-      border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+      border-color: color-mix(in srgb, var(--danger) 32%, var(--border));
       background: transparent;
     }
     button.danger:hover:not(:disabled) {
@@ -310,8 +412,8 @@
 
     button.icon-btn {
       padding: 0.35rem;
-      min-inline-size: 30px;
-      min-block-size: 30px;
+      min-inline-size: 32px;
+      min-block-size: 32px;
     }
 
     label {
@@ -326,13 +428,13 @@
       width: 100%;
       font: inherit;
       font-size: 0.86rem;
-      padding: 0.5rem 0.7rem;
+      padding: 0.52rem 0.75rem;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       background: var(--surface);
       color: var(--text);
-      margin-bottom: 0.8rem;
-      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+      margin-bottom: 0.85rem;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
     }
 
     input:focus, select:focus, textarea:focus {
@@ -341,7 +443,6 @@
       outline: none;
     }
 
-    /* Post-interaction validation per guidance */
     input:user-invalid, textarea:user-invalid {
       border-color: var(--danger);
     }
@@ -357,8 +458,8 @@
     .inline-input {
       width: auto;
       margin: 0;
-      padding: 0.36rem 0.65rem;
-      min-block-size: 32px;
+      padding: 0.38rem 0.7rem;
+      min-block-size: 33px;
       font-size: 0.83rem;
     }
 
@@ -367,11 +468,11 @@
       display: flex;
       align-items: center;
       gap: 0.35rem;
-      margin-bottom: 0.8rem;
+      margin-bottom: 0.85rem;
     }
     .pw-field input { margin-bottom: 0; flex: 1; }
 
-    /* Layout Helpers */
+    /* ==================== 排版与基础工具类 ==================== */
     .row { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; }
     .spacer { flex: 1; }
     .hidden { display: none !important; }
@@ -384,18 +485,18 @@
       width: 100%;
       max-width: 1380px;
       margin: 0 auto;
-      padding: 1.25rem;
+      padding: 1.35rem;
       flex: 1;
     }
 
-    /* Cards & Surfaces (Max 1 nested elevation) */
+    /* ==================== 高质感卡片与层叠设计 ==================== */
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 1.15rem 1.25rem;
-      box-shadow: var(--shadow-xs);
-      margin-bottom: 1rem;
+      padding: 1.2rem 1.35rem;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 1.05rem;
     }
 
     .card-header {
@@ -403,15 +504,15 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 0.65rem;
-      margin-bottom: 0.9rem;
+      gap: 0.7rem;
+      margin-bottom: 0.95rem;
     }
 
     .card-title {
       margin: 0;
-      font-size: 0.98rem;
+      font-size: 1rem;
       font-weight: 600;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
       color: var(--text);
       display: inline-flex;
       align-items: center;
@@ -422,22 +523,24 @@
       background: var(--surface-alt);
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
-      padding: 0.9rem 1rem;
-      margin-bottom: 0.9rem;
+      padding: 0.95rem 1.05rem;
+      margin-bottom: 0.95rem;
     }
 
-    /* Notice & Banners */
+    /* 精致公告条（温暖香槟边线） */
     .notice-bar {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
-      padding: 0.62rem 1rem;
+      gap: 0.65rem;
+      padding: 0.68rem 1rem;
       border-radius: var(--radius-sm);
-      background: var(--accent-soft);
-      border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+      background: color-mix(in srgb, var(--surface) 88%, var(--accent-soft));
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+      border-left: 3px solid var(--accent);
       color: var(--text);
       font-size: 0.85rem;
-      margin-bottom: 1rem;
+      margin-bottom: 1.15rem;
+      box-shadow: var(--shadow-xs);
     }
 
     .alert {
@@ -445,91 +548,514 @@
       border-radius: var(--radius-sm);
       border: 1px solid var(--border);
       margin-bottom: 0.85rem;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
     }
-    .alert.err { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
-    .alert.ok { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
-    .alert.info { color: var(--text); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+    .alert.err { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+    .alert.ok { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+    .alert.info { color: var(--text-secondary); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 26%, transparent); }
 
-    /* Pills & Badges */
+    /* ==================== 多维色系标签与状态胶囊 ==================== */
     .pill {
       display: inline-flex;
       align-items: center;
-      gap: 0.3rem;
-      padding: 0.16rem 0.56rem;
+      gap: 0.34rem;
+      padding: 0.17rem 0.6rem;
       border-radius: 999px;
       font-size: 0.74rem;
       font-weight: 500;
       border: 1px solid var(--border);
       background: var(--surface-alt);
       color: var(--text-secondary);
-      line-height: 1.35;
+      line-height: 1.38;
       white-space: nowrap;
     }
-    .pill.ok { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
-    .pill.err { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 25%, transparent); }
-    .pill.warn { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 25%, transparent); }
-    .pill.accent { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, transparent); }
+    .pill.ok { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 24%, transparent); }
+    .pill.err { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 24%, transparent); }
+    .pill.warn { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 24%, transparent); }
+    .pill.accent { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 28%, transparent); }
+    .pill.emerald { color: var(--emerald); background: var(--emerald-soft); border-color: color-mix(in srgb, var(--emerald) 25%, transparent); }
+    .pill.coral { color: var(--coral); background: var(--coral-soft); border-color: color-mix(in srgb, var(--coral) 25%, transparent); }
+    .pill.azure { color: var(--azure); background: var(--azure-soft); border-color: color-mix(in srgb, var(--azure) 25%, transparent); }
+    .pill.rose { color: var(--rose); background: var(--rose-soft); border-color: color-mix(in srgb, var(--rose) 25%, transparent); }
 
-    /* ==================== PUBLIC PORTAL (UNAUTHENTICATED) ==================== */
-    .hero-split {
+    .p-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* ==================== 阶段一：公开产品展示页（轻奢动效 + 多色宝石矩阵） ==================== */
+    .showcase-hero {
       display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 430px);
-      gap: 1.5rem;
-      align-items: start;
-      margin-bottom: 1.75rem;
+      grid-template-columns: minmax(0, 1.08fr) minmax(320px, 1.05fr);
+      gap: 1.65rem;
+      align-items: center;
+      margin-bottom: 1.55rem;
     }
 
     @media (max-width: 980px) {
-      .hero-split { grid-template-columns: 1fr; }
+      .showcase-hero { grid-template-columns: 1fr; }
     }
 
     .hero-content {
-      padding-top: 0.4rem;
+      padding-top: 0.25rem;
       min-inline-size: 0;
     }
 
+    .hero-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.28rem 0.72rem;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent-soft) 90%, var(--surface));
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      margin-bottom: 0.85rem;
+    }
+
     .hero-title {
-      margin: 0 0 0.75rem 0;
-      font-size: clamp(1.65rem, 2.7vw + 0.7rem, 2.45rem);
+      margin: 0 0 0.82rem 0;
+      font-family: var(--serif-accent);
+      font-size: clamp(1.85rem, 2.8vw + 0.72rem, 2.75rem);
       line-height: 1.18;
-      letter-spacing: -0.025em;
+      letter-spacing: -0.024em;
       font-weight: 700;
       color: var(--text);
     }
 
     .hero-lead {
-      margin: 0 0 1.2rem 0;
-      font-size: 0.98rem;
+      margin: 0 0 1.25rem 0;
+      font-size: 0.97rem;
       color: var(--text-secondary);
-      max-width: 60ch;
+      max-width: 56ch;
+      line-height: 1.68;
     }
 
-    .proto-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 0.6rem;
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      align-items: center;
       margin-bottom: 1.25rem;
     }
 
-    .proto-chip {
+    .btn-cta-hero {
+      padding: 0.62rem 1.28rem;
+      min-block-size: 42px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      border-radius: 10px;
+      background: var(--brand-btn);
+      color: var(--brand-btn-ink);
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      box-shadow: var(--shadow-md);
+      transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .btn-cta-hero:hover:not(:disabled) {
+      transform: translateY(-1px);
+      background: var(--brand-btn-hover);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .hero-sla-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.65rem;
+    }
+    @media (max-width: 540px) {
+      .hero-sla-strip { grid-template-columns: 1fr; }
+    }
+    .sla-tile {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 0.62rem 0.78rem;
+      border-radius: 11px;
+      padding: 0.68rem 0.82rem;
+      box-shadow: var(--shadow-xs), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .sla-tile {
+      box-shadow: var(--shadow-xs), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+    .sla-val {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .sla-lbl {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 0.12rem;
+    }
+
+    /* 中转站视觉主舞台：SVG 动态光束路由图 */
+    .routing-canvas-card {
+      background: linear-gradient(155deg, color-mix(in srgb, var(--surface) 94%, var(--accent-soft)), var(--surface));
+      border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+      border-radius: var(--radius-lg);
+      padding: 1.05rem 1.15rem;
+      box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      overflow: hidden;
+      position: relative;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .routing-canvas-card {
+      box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+
+    .routing-canvas-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .routing-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .route-track {
+      fill: none;
+      stroke: var(--border-strong);
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      opacity: 0.55;
+    }
+
+    .route-packet {
+      fill: none;
+      stroke-width: 2.8;
+      stroke-linecap: round;
+      stroke-dasharray: 22 148;
+      stroke-dashoffset: 0;
+    }
+
+    .route-orbit {
+      transform-origin: 270px 132px;
+    }
+
+    @keyframes rgPacketFlow {
+      from { stroke-dashoffset: 170; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    @keyframes rgOrbitSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes rgNodeFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .route-packet { animation: rgPacketFlow 2.4s linear infinite; }
+      .route-packet.d2 { animation-duration: 2.9s; animation-delay: -0.9s; }
+      .route-packet.d3 { animation-duration: 2.1s; animation-delay: -1.4s; }
+      .route-packet.d4 { animation-duration: 2.6s; animation-delay: -0.4s; }
+      .route-orbit { animation: rgOrbitSpin 18s linear infinite; }
+      .showcase-float { animation: rgNodeFloat 5.2s ease-in-out infinite; }
+    }
+
+    .animations-paused .route-packet,
+    .animations-paused .route-orbit,
+    .animations-paused .showcase-float,
+    .animations-paused .stream-caret {
+      animation: none !important;
+    }
+
+    .flow-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.78rem;
+      padding-top: 0.72rem;
+      border-top: 1px dashed var(--border);
+    }
+
+    /* 速度 / 真模型 / 高质量实时演练双栏舞台 */
+    .studio-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+      gap: 1.25rem;
+      align-items: stretch;
+      margin-bottom: 1.45rem;
+    }
+    @media (max-width: 960px) {
+      .studio-grid { grid-template-columns: 1fr; }
+    }
+
+    .stream-theater {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
       display: flex;
       flex-direction: column;
-      gap: 0.15rem;
+      overflow: hidden;
     }
-    .proto-chip strong { font-size: 0.84rem; color: var(--text); }
-    .proto-chip span { font-size: 0.76rem; color: var(--muted); font-family: var(--mono); }
 
-    /* Interactive SDK Playground */
-    .playground-card {
+    .theater-head {
+      padding: 0.85rem 1.05rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-alt);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .model-switch-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .sim-model-btn {
+      min-block-size: 28px;
+      padding: 0.22rem 0.68rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .sim-model-btn[aria-selected="true"] {
+      background: var(--brand-btn);
+      color: var(--brand-btn-ink);
+      border-color: var(--brand-btn);
+    }
+
+    .theater-telemetry {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.55rem;
+      padding: 0.78rem 1.05rem;
+      border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--surface) 90%, var(--bg-subtle));
+    }
+    @media (max-width: 600px) {
+      .theater-telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .tel-item { min-inline-size: 0; }
+    .tel-lbl { font-size: 0.7rem; color: var(--muted); }
+    .tel-val {
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 0.08rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .theater-stream-box {
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 0.95rem 1.1rem;
+      font-family: var(--mono);
+      font-size: 0.79rem;
+      line-height: 1.62;
+      min-height: 196px;
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .theater-req-line {
+      color: var(--code-kw);
+      font-size: 0.75rem;
+      padding-bottom: 0.42rem;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.11);
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .theater-output {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: inherit;
+      color: #edeae4;
+    }
+
+    @keyframes rgCaretBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.15; }
+    }
+    .stream-caret {
+      display: inline-block;
+      width: 7px;
+      height: 1.05em;
+      vertical-align: text-bottom;
+      background: var(--emerald);
+      margin-left: 2px;
+      border-radius: 1px;
+      animation: rgCaretBlink 0.9s steps(2) infinite;
+    }
+
+    .theater-foot {
+      padding: 0.62rem 1.05rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface-alt);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      font-size: 0.76rem;
+    }
+
+    /* 四维实力宝石卡（速度 / 真实性 / 高质量 / 全生态治理） */
+    .pillars-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.95rem;
+      margin-bottom: 1.45rem;
+    }
+    @media (max-width: 980px) { .pillars-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 560px) { .pillars-grid { grid-template-columns: 1fr; } }
+
+    .pillar-card {
       background: var(--surface);
       border: 1px solid var(--border);
+      border-top-width: 3px;
       border-radius: var(--radius);
+      padding: 1rem 1.05rem;
+      box-shadow: var(--shadow-xs);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .pillar-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+    .pillar-card.c-emerald { border-top-color: var(--emerald); }
+    .pillar-card.c-coral { border-top-color: var(--coral); }
+    .pillar-card.c-azure { border-top-color: var(--azure); }
+    .pillar-card.c-accent { border-top-color: var(--accent); }
+    .pillar-num {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+    .pillar-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      margin: 0 0 0.38rem 0;
+      color: var(--text);
+    }
+    .pillar-desc {
+      margin: 0;
+      font-size: 0.81rem;
+      color: var(--text-secondary);
+      line-height: 1.56;
+    }
+
+    /* ==================== 阶段二：独立登录 / 管理认证入口 ==================== */
+    .portal-wrap {
+      max-width: 980px;
+      margin: 0.65rem auto 1.8rem auto;
+    }
+    .portal-back-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .portal-shell {
+      display: grid;
+      grid-template-columns: minmax(270px, 0.92fr) minmax(320px, 1.08fr);
+      gap: 1.35rem;
+      align-items: stretch;
+    }
+    @media (max-width: 820px) {
+      .portal-shell { grid-template-columns: 1fr; }
+    }
+    .portal-aside {
+      border-radius: var(--radius-lg);
+      padding: 1.55rem;
+      border: 1px solid var(--border);
+      background: linear-gradient(155deg, color-mix(in srgb, var(--surface) 88%, var(--emerald-soft)), var(--surface));
       box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.2rem;
+      transition: background 0.24s ease, border-color 0.24s ease;
+    }
+    .portal-shell[data-portal="admin"] .portal-aside {
+      background: linear-gradient(155deg, #211d1a, #121114);
+      border-color: rgba(229, 200, 150, 0.45);
+      color: #f4efe6;
+    }
+    .portal-shell[data-portal="admin"] .portal-aside .muted,
+    .portal-shell[data-portal="admin"] .portal-aside p {
+      color: #cfc7ba;
+    }
+    .portal-aside-title {
+      font-family: var(--serif-accent);
+      font-size: 1.48rem;
+      font-weight: 700;
+      margin: 0.45rem 0 0.55rem 0;
+      line-height: 1.28;
+    }
+    .portal-check-list {
+      margin: 0;
+      padding-left: 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      font-size: 0.84rem;
+      line-height: 1.55;
+    }
+    .portal-hint-box {
+      padding: 0.78rem 0.92rem;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+    }
+    .portal-shell[data-portal="admin"] .portal-hint-box {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(229, 200, 150, 0.30);
+      color: #f3ede2;
+    }
+    .portal-shell[data-portal="admin"] .portal-hint-box .muted {
+      color: #d6cec1;
+    }
+
+    /* 交互式终端接入面板 */
+    .playground-card {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-md);
       overflow: hidden;
     }
 
@@ -537,50 +1063,63 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.5rem 0.85rem;
-      background: var(--surface-alt);
-      border-bottom: 1px solid var(--border);
+      gap: 0.6rem;
+      padding: 0.55rem 0.9rem;
+      background: var(--code-bar);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       flex-wrap: wrap;
+    }
+
+    .term-dots {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      margin-right: 0.35rem;
+    }
+    .term-dots i {
+      display: block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
     }
 
     .seg-tabs {
       display: inline-flex;
-      gap: 0.25rem;
-      background: var(--bg-subtle);
-      padding: 0.2rem;
-      border-radius: 7px;
-      border: 1px solid var(--border);
+      gap: 0.22rem;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 0.18rem;
+      border-radius: 8px;
     }
 
     .seg-tab {
       border: 0;
       background: transparent;
-      color: var(--muted);
-      padding: 0.26rem 0.62rem;
+      color: #a6a096;
+      padding: 0.25rem 0.62rem;
       min-block-size: 26px;
-      font-size: 0.78rem;
+      font-size: 0.77rem;
       font-weight: 500;
-      border-radius: 5px;
+      border-radius: 6px;
     }
     .seg-tab:hover:not(:disabled) {
-      background: transparent;
-      color: var(--text);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f4f1ea;
+      box-shadow: none;
     }
     .seg-tab[aria-selected="true"] {
-      background: var(--surface);
-      color: var(--text);
+      background: #e5c896;
+      color: #16130f;
       font-weight: 600;
-      box-shadow: var(--shadow-xs);
+      box-shadow: none;
     }
 
     .code-surface {
       background: var(--code-bg);
       color: var(--code-text);
-      padding: 0.95rem 1.05rem;
+      padding: 1rem 1.1rem;
       font-family: var(--mono);
       font-size: 0.8rem;
-      line-height: 1.62;
+      line-height: 1.65;
       overflow-x: auto;
       margin: 0;
     }
@@ -593,41 +1132,45 @@
       color: var(--code-text);
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
-      padding: 0.82rem 0.95rem;
+      padding: 0.85rem 1rem;
       overflow-x: auto;
       font-family: var(--mono);
       font-size: 0.8rem;
-      line-height: 1.55;
+      line-height: 1.58;
       margin: 0.4rem 0 0.95rem 0;
     }
 
-    /* Auth Card */
+    /* 认证卡片（精雕质感） */
     .auth-card {
       background: var(--surface);
       border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
       border-radius: var(--radius-lg);
-      padding: 1.35rem 1.4rem;
+      padding: 1.45rem 1.5rem;
       box-shadow: var(--shadow-md);
     }
 
     .auth-tabs {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.35rem;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.3rem;
       background: var(--bg-subtle);
       padding: 0.28rem;
-      border-radius: 9px;
+      border-radius: 10px;
       border: 1px solid var(--border);
       margin-bottom: 1.15rem;
     }
 
     .auth-tabs button.tab {
       border: 0;
-      border-radius: 6px;
+      border-radius: 7px;
       background: transparent;
       color: var(--muted);
       font-weight: 500;
-      min-block-size: 34px;
+      font-size: 0.82rem;
+      min-block-size: 36px;
+      padding: 0.35rem 0.45rem;
+      box-shadow: none;
     }
     .auth-tabs button.tab[aria-selected="true"] {
       background: var(--surface);
@@ -635,12 +1178,17 @@
       font-weight: 600;
       box-shadow: var(--shadow-xs);
     }
+    .auth-tabs button.tab[data-authtab="admin"][aria-selected="true"] {
+      background: #1c1917;
+      color: #e5c896;
+      border: 1px solid rgba(229, 200, 150, 0.35);
+    }
 
     .account-chip {
       display: inline-flex;
       align-items: center;
-      gap: 0.28rem;
-      padding: 0.18rem 0.25rem 0.18rem 0.45rem;
+      gap: 0.3rem;
+      padding: 0.2rem 0.3rem 0.2rem 0.42rem;
       border: 1px solid var(--border);
       border-radius: 999px;
       background: var(--surface-alt);
@@ -651,16 +1199,18 @@
       background: transparent;
       min-block-size: 22px;
       padding: 0.1rem 0.35rem;
+      box-shadow: none;
     }
     .account-chip button.sm:hover { background: var(--bg-subtle); }
 
     .avatar-dot {
-      width: 20px;
-      height: 20px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
       background: var(--accent-soft);
       color: var(--accent);
-      font-size: 0.7rem;
+      border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+      font-size: 0.72rem;
       font-weight: 700;
       display: inline-flex;
       align-items: center;
@@ -668,32 +1218,132 @@
       flex-shrink: 0;
     }
 
-    /* ==================== WORKSPACE APP SHELL (AUTHENTICATED) ==================== */
+    /* ==================== 阶段三：New API 风格可折叠工作台 + 零抽屉移动导航 ==================== */
     .workspace-shell {
+      --sb-w: 248px;
       display: grid;
-      grid-template-columns: 244px minmax(0, 1fr);
-      gap: 1.25rem;
+      grid-template-columns: var(--sb-w) minmax(0, 1fr);
+      gap: 1.3rem;
       align-items: start;
+      transition: grid-template-columns 0.18s ease;
+    }
+    .workspace-shell.is-collapsed {
+      --sb-w: 68px;
+    }
+
+    .mobile-pill-nav {
+      display: none;
+      gap: 0.42rem;
+      overflow-x: auto;
+      padding: 0.15rem 0 0.65rem 0;
+      margin-bottom: 0.25rem;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .mobile-pill-nav::-webkit-scrollbar { display: none; }
+    .mobile-pill-nav button.mpill {
+      min-block-size: 33px;
+      padding: 0.32rem 0.78rem;
+      border-radius: 999px;
+      font-size: 0.79rem;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+    .mobile-pill-nav button.mpill[aria-selected="true"] {
+      background: var(--brand-btn);
+      color: var(--brand-btn-ink);
+      border-color: var(--brand-btn);
+      font-weight: 600;
     }
 
     @media (max-width: 920px) {
-      .workspace-shell { grid-template-columns: 1fr; }
+      .workspace-shell, .workspace-shell.is-collapsed { grid-template-columns: 1fr; }
       .desktop-sidebar { display: none !important; }
+      .mobile-pill-nav { display: flex; }
     }
 
     .sidebar-panel {
       position: sticky;
-      top: 74px;
+      top: 76px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 0.75rem;
-      box-shadow: var(--shadow-xs);
+      padding: 0.78rem;
+      box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
-      gap: 0.9rem;
-      max-height: calc(100dvh - 92px);
+      gap: 0.78rem;
+      max-height: calc(100dvh - 96px);
       overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    .sidebar-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+    }
+
+    .sidebar-collapse-btn {
+      width: 28px;
+      height: 28px;
+      min-block-size: 28px;
+      padding: 0;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .sidebar-collapse-btn:hover { color: var(--text); border-color: var(--border-strong); }
+
+    .workspace-shell.is-collapsed .sidebar-panel { padding: 0.62rem 0.46rem; align-items: center; }
+    .workspace-shell.is-collapsed .sidebar-top-row { flex-direction: column; gap: 0.45rem; width: 100%; }
+    .workspace-shell.is-collapsed .sidebar-user-card { padding: 0.35rem; justify-content: center; background: transparent; border-color: transparent; }
+    .workspace-shell.is-collapsed .sb-user-text,
+    .workspace-shell.is-collapsed .nav-group-title,
+    .workspace-shell.is-collapsed .nav-label { display: none; }
+    .workspace-shell.is-collapsed .tab-nav-btn {
+      justify-content: center;
+      padding: 0.52rem;
+      border-left-width: 1px;
+    }
+    .workspace-shell.is-collapsed .sidebar-collapse-btn svg {
+      transform: rotate(180deg);
+    }
+
+    .sidebar-user-card {
+      flex: 1;
+      min-inline-size: 0;
+      display: flex;
+      align-items: center;
+      gap: 0.62rem;
+      padding: 0.56rem 0.64rem;
+      border-radius: 10px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+
+    .sidebar-user-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--coral));
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.86rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     .nav-group-title {
@@ -702,67 +1352,82 @@
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
-      padding: 0 0.55rem;
+      padding: 0 0.6rem;
       margin-bottom: 0.3rem;
     }
 
     .nav-list {
       display: flex;
       flex-direction: column;
-      gap: 0.16rem;
+      gap: 0.18rem;
     }
 
     .tab-nav-btn {
       width: 100%;
       justify-content: flex-start;
       border: 1px solid transparent;
+      border-left-width: 3px;
       background: transparent;
       color: var(--text-secondary);
-      padding: 0.48rem 0.65rem;
-      border-radius: 7px;
+      padding: 0.5rem 0.68rem;
+      border-radius: 8px;
       font-size: 0.85rem;
       font-weight: 500;
       text-align: left;
+      box-shadow: none;
     }
+    .tab-nav-btn:focus-visible { outline-offset: -2px; }
     .tab-nav-btn:hover:not(:disabled) {
       background: var(--surface-alt);
       color: var(--text);
       border-color: transparent;
+      box-shadow: none;
     }
     .tab-nav-btn[aria-selected="true"] {
-      background: var(--accent-soft);
+      background: color-mix(in srgb, var(--accent) 16%, var(--surface));
       color: var(--accent);
-      font-weight: 600;
-      border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+      font-weight: 700;
+      border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+      border-left: 3.5px solid var(--accent);
     }
 
-    .workspace-content {
-      min-inline-size: 0;
-    }
+    .workspace-content { min-inline-size: 0; }
 
-    /* KPI Summary Grid */
+    /* KPI 概览卡 */
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 0.8rem;
-      margin-bottom: 1rem;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.88rem;
+      margin-bottom: 1.05rem;
+    }
+    @media (max-width: 600px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.58rem; }
+      .kpi-card { padding: 0.72rem 0.82rem; }
+      .kpi-card .stat-value { font-size: 1.08rem; }
     }
 
     .kpi-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 0.92rem 1.05rem;
+      padding: 1rem 1.15rem;
       box-shadow: var(--shadow-xs);
       min-inline-size: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .kpi-card.kpi-hero {
+      background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 92%, var(--accent-soft)), var(--surface));
+      border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
     }
 
     .kpi-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.4rem;
-      margin-bottom: 0.35rem;
+      gap: 0.45rem;
+      margin-bottom: 0.42rem;
     }
 
     .stat-label {
@@ -772,7 +1437,7 @@
     }
 
     .stat-value {
-      font-size: 1.38rem;
+      font-size: 1.44rem;
       font-weight: 700;
       font-family: var(--mono);
       font-variant-numeric: tabular-nums;
@@ -783,21 +1448,21 @@
     }
 
     .kpi-sub {
-      margin-top: 0.32rem;
+      margin-top: 0.35rem;
       font-size: 0.76rem;
       color: var(--muted);
     }
 
-    /* Horizontal Subtabs (Admin Governance) */
+    /* 管理员次级导航 */
     nav.subtabs {
       display: flex;
       gap: 0.35rem;
       overflow-x: auto;
       scrollbar-width: thin;
-      padding: 0.25rem;
+      padding: 0.28rem;
       background: var(--bg-subtle);
       border: 1px solid var(--border);
-      border-radius: 9px;
+      border-radius: 10px;
       margin-bottom: 1rem;
     }
 
@@ -805,14 +1470,16 @@
       border: 0;
       background: transparent;
       color: var(--muted);
-      border-radius: 6px;
-      padding: 0.38rem 0.78rem;
+      border-radius: 7px;
+      padding: 0.38rem 0.82rem;
       font-size: 0.82rem;
       font-weight: 500;
+      box-shadow: none;
     }
     button.subtab:hover:not(:disabled) {
       background: color-mix(in srgb, var(--surface) 60%, transparent);
       color: var(--text);
+      box-shadow: none;
     }
     button.subtab[aria-selected="true"] {
       background: var(--surface);
@@ -829,14 +1496,14 @@
       display: block;
     }
 
-    /* Charts Grid */
+    /* ==================== 数据可视化图表区 ==================== */
     .charts-grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-      gap: 0.9rem;
-      margin-bottom: 1rem;
+      grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+      gap: 1rem;
+      margin-bottom: 1.05rem;
     }
-    @media (max-width: 820px) {
+    @media (max-width: 860px) {
       .charts-grid { grid-template-columns: 1fr; }
     }
 
@@ -844,15 +1511,14 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 1rem 1.15rem;
-      box-shadow: var(--shadow-xs);
+      padding: 1.1rem 1.25rem;
+      box-shadow: var(--shadow-sm);
       min-inline-size: 0;
     }
 
     .chart-wrap {
       position: relative;
       width: 100%;
-      overflow: hidden;
     }
 
     .chart-svg {
@@ -862,9 +1528,25 @@
       overflow: visible;
     }
 
+    .chart-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border: 1px solid rgba(229, 200, 150, 0.35);
+      border-radius: 8px;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.74rem;
+      line-height: 1.45;
+      box-shadow: var(--shadow-md);
+      z-index: 10;
+      white-space: pre-line;
+      transform: translate(-50%, -105%);
+    }
+
     .chart-legend {
       display: flex;
-      gap: 1rem;
+      gap: 0.9rem;
       flex-wrap: wrap;
       font-size: 0.76rem;
       color: var(--muted);
@@ -873,14 +1555,26 @@
       display: inline-block;
       width: 8px;
       height: 8px;
-      border-radius: 2px;
+      border-radius: 3px;
       margin-right: 0.35rem;
+    }
+
+    .donut-layout {
+      display: grid;
+      grid-template-columns: 124px minmax(0, 1fr);
+      gap: 1rem;
+      align-items: center;
+    }
+    @media (max-width: 520px) {
+      .donut-layout { grid-template-columns: 1fr; justify-items: center; }
+      .model-bar-list { width: 100%; }
     }
 
     .model-bar-list {
       display: flex;
       flex-direction: column;
       gap: 0.65rem;
+      min-inline-size: 0;
     }
     .model-bar-row {
       display: flex;
@@ -891,7 +1585,7 @@
       display: flex;
       justify-content: space-between;
       gap: 0.5rem;
-      font-size: 0.8rem;
+      font-size: 0.79rem;
     }
     .progress-track {
       width: 100%;
@@ -903,17 +1597,17 @@
     .progress-fill {
       height: 100%;
       border-radius: 999px;
-      background: var(--accent);
-      transition: width 0.25s ease;
+      background: var(--emerald);
+      transition: width 0.28s ease;
     }
     .progress-fill.warn { background: var(--warn); }
     .progress-fill.danger { background: var(--danger); }
 
-    /* Tables (Sticky Header + @container Mobile Card Stack per guidance) */
+    /* ==================== 表格组件 ==================== */
     .table-wrapper {
       overflow: auto;
       max-inline-size: 100%;
-      max-block-size: min(480px, 68vh);
+      max-block-size: min(490px, 68vh);
       container-type: inline-size;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
@@ -937,7 +1631,7 @@
 
     th, td {
       text-align: left;
-      padding: 0.5rem 0.56rem;
+      padding: 0.54rem 0.6rem;
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
       vertical-align: middle;
@@ -950,12 +1644,8 @@
       line-height: 1.4;
     }
 
-    table.table-compact {
-      font-size: 0.78rem;
-    }
-    table.table-compact th, table.table-compact td {
-      padding: 0.44rem 0.42rem;
-    }
+    table.table-compact { font-size: 0.78rem; }
+    table.table-compact th, table.table-compact td { padding: 0.45rem 0.42rem; }
 
     thead th {
       font-size: 0.75rem;
@@ -965,7 +1655,7 @@
     }
 
     tbody tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
-    tbody tr:hover td, tbody tr:hover th { background: color-mix(in srgb, var(--surface-alt) 68%, transparent); }
+    tbody tr:hover td, tbody tr:hover th { background: color-mix(in srgb, var(--surface-alt) 75%, var(--accent-soft)); }
 
     tbody th {
       position: sticky;
@@ -981,9 +1671,7 @@
         max-block-size: none;
         overflow: visible;
       }
-      td.wrap-cell {
-        max-width: none;
-      }
+      td.wrap-cell { max-width: none; }
     }
 
     @container (width < 620px) {
@@ -1018,24 +1706,55 @@
 
     .empty-cell {
       text-align: center !important;
-      padding: 2rem 1rem !important;
+      padding: 2.2rem 1rem !important;
       color: var(--muted);
       white-space: normal !important;
       justify-content: center !important;
     }
     .empty-cell::before { content: none !important; }
 
+    /* 定价组卡片修饰 */
+    .pricing-tier-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.15rem;
+      margin-bottom: 1rem;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .filter-pills {
+      display: inline-flex;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+    .filter-pill {
+      padding: 0.26rem 0.68rem;
+      min-block-size: 28px;
+      border-radius: 999px;
+      font-size: 0.77rem;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-secondary);
+    }
+    .filter-pill[aria-pressed="true"] {
+      background: var(--brand-btn);
+      color: var(--brand-btn-ink);
+      border-color: var(--brand-btn);
+      font-weight: 600;
+    }
+
     /* Checkboxes & Inline Copy */
     .check-list {
       display: flex;
       flex-wrap: wrap;
       gap: 0.5rem 0.9rem;
-      margin-bottom: 0.8rem;
-      padding: 0.6rem 0.75rem;
+      margin-bottom: 0.85rem;
+      padding: 0.65rem 0.8rem;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       background: var(--surface-alt);
-      max-height: 180px;
+      max-height: 185px;
       overflow-y: auto;
     }
 
@@ -1057,7 +1776,7 @@
 
     .tip {
       font-size: 0.74rem;
-      color: var(--ok);
+      color: var(--emerald);
       font-weight: 500;
       opacity: 0;
       transition: opacity 0.16s ease;
@@ -1066,7 +1785,6 @@
     [data-copied] + .tip { opacity: 1; }
     [data-failed] + .tip { opacity: 1; color: var(--danger); }
 
-    /* 2-col forms & detail grids */
     .form-grid-2 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -1080,7 +1798,7 @@
       align-items: start;
     }
 
-    /* Animated Top-Layer Dialogs (following animate-to-from-top-layer guidance) */
+    /* ==================== 顶层弹窗与侧滑抽屉 ==================== */
     dialog {
       max-width: min(640px, 94vw);
       width: 100%;
@@ -1099,65 +1817,24 @@
       transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
       transition-behavior: allow-discrete;
     }
-
-    dialog[open] {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-
-    @starting-style {
-      dialog[open] {
-        opacity: 0;
-        transform: translateY(10px) scale(0.985);
-      }
-    }
-
+    dialog[open] { opacity: 1; transform: translateY(0) scale(1); }
+    @starting-style { dialog[open] { opacity: 0; transform: translateY(10px) scale(0.985); } }
     dialog.wide { max-width: min(920px, 96vw); }
 
     dialog::backdrop {
-      background: rgba(15, 23, 42, 0.52);
-      backdrop-filter: blur(3px);
+      background: rgba(12, 13, 17, 0.56);
+      backdrop-filter: blur(4px);
       overscroll-behavior: contain;
       opacity: 0;
       transition-property: opacity, display, overlay;
       transition-duration: 0.18s;
       transition-behavior: allow-discrete;
     }
-
     dialog[open]::backdrop { opacity: 1; }
-    @starting-style {
-      dialog[open]::backdrop { opacity: 0; }
-    }
-
-    /* Mobile Off-Canvas Navigation Drawer */
-    dialog.drawer {
-      margin: 0;
-      inset-block: 0;
-      inset-inline-start: 0;
-      max-inline-size: min(300px, 84vw);
-      max-block-size: 100dvh;
-      block-size: 100dvh;
-      border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
-      border-inline-start: 0;
-      transform: translateX(-100%);
-      opacity: 1;
-      display: flex;
-      flex-direction: column;
-    }
-    dialog.drawer:not([open]) { display: none; }
-    dialog.drawer[open] {
-      transform: translateX(0);
-    }
-    @starting-style {
-      dialog.drawer[open] {
-        transform: translateX(-100%);
-      }
-    }
+    @starting-style { dialog[open]::backdrop { opacity: 0; } }
 
     @media (prefers-reduced-motion: reduce) {
-      dialog, dialog::backdrop, dialog.drawer {
-        transition: none !important;
-      }
+      dialog, dialog::backdrop { transition: none !important; }
     }
 
     .dlg-head {
@@ -1165,15 +1842,10 @@
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
-      padding: 0.95rem 1.25rem;
+      padding: 1rem 1.25rem;
       border-bottom: 1px solid var(--border);
     }
-
-    .dlg-head h2, .dlg-head h1 {
-      margin: 0;
-      font-size: 1.02rem;
-      font-weight: 600;
-    }
+    .dlg-head h2, .dlg-head h1 { margin: 0; font-size: 1.02rem; font-weight: 600; }
 
     .dlg-body {
       padding: 1.15rem 1.25rem;
@@ -1193,14 +1865,14 @@
       background: var(--code-bg);
       color: var(--code-text);
       border: 1px solid var(--border);
-      padding: 0.78rem 0.9rem;
+      padding: 0.8rem 0.95rem;
       border-radius: var(--radius-sm);
       word-break: break-all;
       margin: 0.6rem 0 1rem 0;
       font-size: 0.85rem;
     }
 
-    /* Top-Layer Persistent Toast Notifications */
+    /* Popover Toast 通知栈 */
     .toast-region {
       position: fixed;
       inset: auto 1rem 1rem auto;
@@ -1228,21 +1900,21 @@
       border: 1px solid var(--border);
       border-left-width: 3px;
       border-radius: var(--radius-sm);
-      padding: 0.68rem 0.85rem;
+      padding: 0.7rem 0.88rem;
       box-shadow: var(--shadow-md);
       font-size: 0.84rem;
       line-height: 1.45;
       min-width: 240px;
       max-width: 100%;
     }
-    .toast-item.ok { border-left-color: var(--ok); }
+    .toast-item.ok { border-left-color: var(--emerald); }
     .toast-item.err { border-left-color: var(--danger); }
     .toast-item.info { border-left-color: var(--accent); }
     .toast-item-msg { flex: 1; word-break: break-word; }
 
     .site-footer {
       border-top: 1px solid var(--border);
-      padding: 0.85rem 1.25rem;
+      padding: 0.9rem 1.25rem;
       text-align: center;
       color: var(--muted);
       font-size: 0.78rem;
@@ -1254,23 +1926,24 @@
 <body>
   <header class="topbar">
     <div class="topbar-left">
-      <button type="button" id="mobile-nav-btn" class="ghost icon-btn mobile-only-btn" aria-label="打开导航菜单" aria-controls="mobile-drawer" aria-expanded="false">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
-      </button>
-      <div class="brand">
+      <div class="brand" id="brand-home-link" role="button" tabindex="0" title="返回产品首页">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
         </span>
         <div class="brand-meta">
           <span id="site-brand-title" class="truncate">Relay Gateway</span>
-          <small>OpenAI · Anthropic · Gemini 统一多账户企业级网关</small>
+          <small>多协议 AI 中转网关 · OpenAI · Claude · Gemini</small>
         </div>
       </div>
     </div>
 
     <div class="topbar-right">
-      <button type="button" class="ghost sm" id="nav-public-pricing">公开价格</button>
-      <button type="button" class="ghost sm" id="nav-public-docs">接入文档</button>
+      <div class="row" id="public-nav-group" style="gap:0.42rem;">
+        <button type="button" class="ghost sm" id="nav-public-pricing">公开价格</button>
+        <button type="button" class="ghost sm" id="nav-public-docs">接入文档</button>
+        <button type="button" class="sm portal-entry-btn" id="go-customer-login-btn">用户登录 / 注册</button>
+        <button type="button" class="sm admin-entry-btn" id="go-admin-login-btn">管理员入口</button>
+      </div>
       <select id="theme-select" class="inline-input" aria-label="界面主题">
         <option value="system">跟随系统</option>
         <option value="light">浅色模式</option>
@@ -1288,93 +1961,248 @@
     <div id="site-notice-box" class="notice-bar hidden" role="note"></div>
     <div id="banner" class="alert hidden" role="status" aria-live="polite"></div>
 
-    <!-- ==================== 未登录公开门户 ==================== -->
-    <section id="login-view">
-      <div class="hero-split">
+    <!-- ==================== 阶段一：默认公开产品展示页 ==================== -->
+    <section id="showcase-view">
+      <div class="showcase-hero">
         <div class="hero-content">
-          <h1 class="hero-title">一套 API Key，直连全球主流大模型网关</h1>
+          <div class="hero-kicker">
+            <span class="p-dot" style="background:var(--emerald);"></span>
+            <span>MULTI-PROTOCOL LLM ROUTER · AUTHENTIC UPSTREAM</span>
+          </div>
+          <h1 class="hero-title">一套 API 密钥，高速直连全系官方旗舰大模型</h1>
           <p class="hero-lead">
-            原生兼容 OpenAI Chat / Responses / Embeddings、Anthropic Claude Code 与 Google Gemini 协议。支持百万分之一元整数精度计费、多分组折扣、令牌级模型与 IP 白名单管控以及多账户切换。
+            原生全兼容 OpenAI Chat / Responses / Embeddings、Anthropic Claude Code 与 Google Gemini 协议。通过零损流式转发、官方上游真模型指纹核验与微元级预扣账本，兼具极速响应与企业级多账户分组统筹能力。
           </p>
 
-          <div class="proto-strip">
-            <div class="proto-chip">
-              <strong>OpenAI 兼容</strong>
-              <span>/v1/chat/completions</span>
+          <div class="hero-cta-row">
+            <button type="button" class="btn-cta-hero" id="cta-showcase-login">进入用户控制台 / 自助注册 →</button>
+            <button type="button" class="sm" id="cta-showcase-pricing" style="min-block-size:42px;padding:0 1.05rem;">查看全模型透明定价</button>
+            <button type="button" class="sm admin-entry-btn" id="cta-showcase-admin" style="min-block-size:42px;padding:0 1rem;">管理员安全入口</button>
+          </div>
+
+          <div class="hero-sla-strip">
+            <div class="sla-tile">
+              <div class="sla-val" style="color:var(--emerald);">142 ms</div>
+              <div class="sla-lbl">平均首字响应 (TTFT)</div>
             </div>
-            <div class="proto-chip">
-              <strong>Claude Code</strong>
-              <span>/anthropic/v1/messages</span>
+            <div class="sla-tile">
+              <div class="sla-val" style="color:var(--coral);">100% 原版</div>
+              <div class="sla-lbl">官方上游无损透传核验</div>
             </div>
-            <div class="proto-chip">
-              <strong>Gemini 原生</strong>
-              <span>/v1beta/models/*</span>
+            <div class="sla-tile">
+              <div class="sla-val" style="color:var(--accent);">10⁻⁶ 元</div>
+              <div class="sla-lbl">整数微元账本多退少补</div>
             </div>
-            <div class="proto-chip">
-              <strong>整数微元计量</strong>
-              <span>1 元 = 1,000,000 μ¥</span>
+          </div>
+        </div>
+
+        <!-- SVG 实时动态光束路由矩阵 -->
+        <div class="routing-canvas-card" aria-label="多协议动态路由架构演示">
+          <div class="routing-canvas-head">
+            <strong style="font-size:0.86rem;">实时智能链路光束路由拓扑</strong>
+            <div class="row" style="gap:0.35rem;">
+              <span class="pill emerald"><i class="p-dot" style="background:var(--emerald);"></i>OpenAI</span>
+              <span class="pill coral"><i class="p-dot" style="background:var(--coral);"></i>Claude</span>
+              <span class="pill azure"><i class="p-dot" style="background:var(--azure);"></i>Gemini</span>
+              <span class="pill rose"><i class="p-dot" style="background:var(--rose);"></i>DeepSeek</span>
             </div>
           </div>
 
-          <div class="playground-card">
-            <div class="playground-bar">
+          <svg class="routing-svg" viewBox="0 0 546 264" role="img" aria-label="多协议请求经由 Relay Core 智能分发至各大模型官方上游">
+            <defs>
+              <linearGradient id="coreGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#2b2520"/>
+                <stop offset="100%" stop-color="#141210"/>
+              </linearGradient>
+            </defs>
+
+            <!-- 静态链路底轨 -->
+            <path class="route-track" d="M 134 52 C 192 52, 198 118, 224 126"/>
+            <path class="route-track" d="M 134 132 C 182 132, 196 132, 222 132"/>
+            <path class="route-track" d="M 134 212 C 192 212, 198 146, 224 138"/>
+
+            <path class="route-track" d="M 316 124 C 344 114, 352 44, 398 44"/>
+            <path class="route-track" d="M 318 130 C 350 124, 358 102, 398 102"/>
+            <path class="route-track" d="M 318 136 C 350 142, 358 162, 398 162"/>
+            <path class="route-track" d="M 316 142 C 344 152, 352 220, 398 220"/>
+
+            <!-- 动画光束包 -->
+            <path class="route-packet" stroke="var(--emerald)" d="M 134 52 C 192 52, 198 118, 224 126"/>
+            <path class="route-packet d2" stroke="var(--coral)" d="M 134 132 C 182 132, 196 132, 222 132"/>
+            <path class="route-packet d3" stroke="var(--azure)" d="M 134 212 C 192 212, 198 146, 224 138"/>
+
+            <path class="route-packet d4" stroke="var(--emerald)" d="M 316 124 C 344 114, 352 44, 398 44"/>
+            <path class="route-packet d2" stroke="var(--coral)" d="M 318 130 C 350 124, 358 102, 398 102"/>
+            <path class="route-packet d3" stroke="var(--azure)" d="M 318 136 C 350 142, 358 162, 398 162"/>
+            <path class="route-packet" stroke="var(--rose)" d="M 316 142 C 344 152, 352 220, 398 220"/>
+
+            <!-- 左侧 SDK 入口节点 -->
+            <g transform="translate(8,28)">
+              <rect width="126" height="46" rx="10" fill="var(--surface-alt)" stroke="var(--border)"/>
+              <circle cx="16" cy="23" r="4.5" fill="var(--emerald)"/>
+              <text x="27" y="21" font-size="11.5" font-weight="700" fill="var(--text)">OpenAI SDK</text>
+              <text x="27" y="35" font-size="9.5" font-family="var(--mono)" fill="var(--muted)">/v1/chat &amp; resp</text>
+            </g>
+            <g transform="translate(8,109)">
+              <rect width="126" height="46" rx="10" fill="var(--surface-alt)" stroke="var(--border)"/>
+              <circle cx="16" cy="23" r="4.5" fill="var(--coral)"/>
+              <text x="27" y="21" font-size="11.5" font-weight="700" fill="var(--text)">Claude Code</text>
+              <text x="27" y="35" font-size="9.5" font-family="var(--mono)" fill="var(--muted)">/anthropic/v1</text>
+            </g>
+            <g transform="translate(8,190)">
+              <rect width="126" height="46" rx="10" fill="var(--surface-alt)" stroke="var(--border)"/>
+              <circle cx="16" cy="23" r="4.5" fill="var(--azure)"/>
+              <text x="27" y="21" font-size="11.5" font-weight="700" fill="var(--text)">Gemini 原生</text>
+              <text x="27" y="35" font-size="9.5" font-family="var(--mono)" fill="var(--muted)">/v1beta/models</text>
+            </g>
+
+            <!-- 中央核心网关球体 -->
+            <circle class="route-orbit" cx="270" cy="132" r="52" fill="none" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="6 7" opacity="0.72"/>
+            <g class="showcase-float">
+              <rect x="218" y="88" width="104" height="88" rx="18" fill="url(#coreGrad)" stroke="#e5c896" stroke-width="1.3"/>
+              <text x="270" y="120" text-anchor="middle" font-size="12" font-weight="700" fill="#e5c896">Relay Core</text>
+              <text x="270" y="137" text-anchor="middle" font-size="9.5" fill="#edeae4">预扣精算 · 熔断</text>
+              <text x="270" y="153" text-anchor="middle" font-size="9" font-family="var(--mono)" fill="#6ee7b7">RGB2 · 零丢失</text>
+            </g>
+
+            <!-- 右侧 官方真模型节点 -->
+            <g transform="translate(398,22)">
+              <rect width="140" height="42" rx="10" fill="var(--surface-alt)" stroke="var(--emerald)" stroke-opacity="0.45"/>
+              <circle cx="15" cy="21" r="4" fill="var(--emerald)"/>
+              <text x="25" y="19" font-size="11" font-weight="700" fill="var(--text)">GPT-4o / o3</text>
+              <text x="25" y="32" font-size="9" font-family="var(--mono)" fill="var(--emerald)">Official · 98 t/s</text>
+            </g>
+            <g transform="translate(398,80)">
+              <rect width="140" height="42" rx="10" fill="var(--surface-alt)" stroke="var(--coral)" stroke-opacity="0.45"/>
+              <circle cx="15" cy="21" r="4" fill="var(--coral)"/>
+              <text x="25" y="19" font-size="11" font-weight="700" fill="var(--text)">Claude Sonnet 4.5</text>
+              <text x="25" y="32" font-size="9" font-family="var(--mono)" fill="var(--coral)">Official · 142ms</text>
+            </g>
+            <g transform="translate(398,140)">
+              <rect width="140" height="42" rx="10" fill="var(--surface-alt)" stroke="var(--azure)" stroke-opacity="0.45"/>
+              <circle cx="15" cy="21" r="4" fill="var(--azure)"/>
+              <text x="25" y="19" font-size="11" font-weight="700" fill="var(--text)">Gemini 2.5 Pro</text>
+              <text x="25" y="32" font-size="9" font-family="var(--mono)" fill="var(--azure)">Official · 118ms</text>
+            </g>
+            <g transform="translate(398,198)">
+              <rect width="140" height="42" rx="10" fill="var(--surface-alt)" stroke="var(--rose)" stroke-opacity="0.45"/>
+              <circle cx="15" cy="21" r="4" fill="var(--rose)"/>
+              <text x="25" y="19" font-size="11" font-weight="700" fill="var(--text)">DeepSeek R1</text>
+              <text x="25" y="32" font-size="9" font-family="var(--mono)" fill="var(--rose)">Verified · 满血权重</text>
+            </g>
+          </svg>
+
+          <div class="flow-metrics">
+            <span class="pill emerald">AES-256-GCM 密文轮换</span>
+            <span class="pill coral">跨协议热互转不丢工具调用</span>
+            <span class="pill accent">非管理员零权限隔离</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 实时流式实况演练舞台 + SDK 交互终端 -->
+      <div class="studio-grid" id="showcase-studio">
+        <div class="stream-theater" aria-label="模型速度与质量流式实况演练">
+          <div class="theater-head">
+            <div class="row" style="gap:0.45rem;">
+              <strong style="font-size:0.88rem;">模型极速流式 &amp; 真伪质量实况台</strong>
+              <span class="pill ok">真实协议帧演示</span>
+            </div>
+            <div class="row" style="gap:0.35rem;">
+              <div class="model-switch-pills" role="tablist" aria-label="选择演示模型">
+                <button type="button" class="sim-model-btn" role="tab" aria-selected="true" data-sim="claude"><i class="p-dot" style="background:var(--coral);"></i>Claude Sonnet 4.5</button>
+                <button type="button" class="sim-model-btn" role="tab" aria-selected="false" data-sim="gpt"><i class="p-dot" style="background:var(--emerald);"></i>GPT-4o</button>
+                <button type="button" class="sim-model-btn" role="tab" aria-selected="false" data-sim="gemini"><i class="p-dot" style="background:var(--azure);"></i>Gemini 2.5 Flash</button>
+              </div>
+              <button type="button" class="sm" id="sim-replay-btn">重播</button>
+              <button type="button" class="sm ghost" id="sim-pause-btn">暂停动画</button>
+            </div>
+          </div>
+
+          <div class="theater-telemetry">
+            <div class="tel-item">
+              <div class="tel-lbl">首字延迟 (TTFT)</div>
+              <div class="tel-val" id="sim-ttft" style="color:var(--emerald);">142 ms</div>
+            </div>
+            <div class="tel-item">
+              <div class="tel-lbl">实时生成速率</div>
+              <div class="tel-val" id="sim-tps" style="color:var(--coral);">96 tok/s</div>
+            </div>
+            <div class="tel-item">
+              <div class="tel-lbl">上游真实性核验</div>
+              <div class="tel-val" id="sim-verify" style="color:var(--azure);">Official Direct</div>
+            </div>
+            <div class="tel-item">
+              <div class="tel-lbl">本次预扣实结</div>
+              <div class="tel-val" id="sim-cost" style="color:var(--accent);">¥0.000000</div>
+            </div>
+          </div>
+
+          <div class="theater-stream-box">
+            <div class="theater-req-line">
+              <span id="sim-req-method">POST /anthropic/v1/messages · stream=true · status=200 OK</span>
+              <span id="sim-req-upstream">route: ch-claude-direct · usage: verified</span>
+            </div>
+            <pre class="theater-output"><span id="sim-stream-text"></span><span id="sim-stream-caret" class="stream-caret" aria-hidden="true"></span></pre>
+          </div>
+
+          <div class="theater-foot">
+            <span class="muted" id="sim-foot-note">支持 Thinking 思维链、Tool Calling 结构化输出与 Prompt Caching 精准折扣计费。</span>
+            <span class="pill accent">满血上下文 · 拒绝量化降智</span>
+          </div>
+        </div>
+
+        <!-- 深邃石墨终端：SDK 快速示例 -->
+        <div class="playground-card" style="display:flex;flex-direction:column;">
+          <div class="playground-bar">
+            <div class="row" style="gap:0.45rem;">
+              <span class="term-dots" aria-hidden="true">
+                <i style="background:#e8876e;"></i>
+                <i style="background:#e5c896;"></i>
+                <i style="background:#34d399;"></i>
+              </span>
               <div class="seg-tabs" role="tablist" aria-label="SDK 快速接入示例">
                 <button type="button" class="seg-tab" role="tab" aria-selected="true" data-pg="curl">cURL</button>
                 <button type="button" class="seg-tab" role="tab" aria-selected="false" data-pg="claude">Claude Code</button>
                 <button type="button" class="seg-tab" role="tab" aria-selected="false" data-pg="openai">OpenAI JS</button>
                 <button type="button" class="seg-tab" role="tab" aria-selected="false" data-pg="python">Python</button>
               </div>
-              <span class="copy-wrap">
-                <button type="button" class="sm" id="pg-copy-btn" command="--copy" commandfor="pg-code" data-copy-target="pg-code">复制代码</button>
-                <span class="tip" role="status"></span>
-              </span>
             </div>
-            <pre class="code-surface"><code id="pg-code"></code></pre>
+            <span class="copy-wrap">
+              <button type="button" class="sm" id="pg-copy-btn" command="--copy" commandfor="pg-code" data-copy-target="pg-code" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.16);color:#edeae4;">复制代码</button>
+              <span class="tip" role="status"></span>
+            </span>
+          </div>
+          <pre class="code-surface" style="flex:1;"><code id="pg-code"></code></pre>
+          <div class="theater-foot" style="background:var(--code-bar);border-top-color:rgba(255,255,255,0.08);color:#c8c1b6;">
+            <span>仅需替换 Base URL 与 API Key，现有代码零改动无缝迁移</span>
+            <button type="button" class="sm" id="pg-get-key-btn" style="background:#e5c896;color:#16130f;border-color:#e5c896;font-weight:600;">登录领取密钥 →</button>
           </div>
         </div>
+      </div>
 
-        <div class="auth-card">
-          <nav class="auth-tabs" role="tablist" focusgroup="tablist nomemory" aria-label="认证模式">
-            <button type="button" class="tab" role="tab" aria-selected="true" id="tab-auth-login" data-authtab="login">账号登录</button>
-            <button type="button" class="tab" role="tab" aria-selected="false" id="tab-auth-reg" data-authtab="register">自助注册</button>
-          </nav>
-
-          <div id="saved-accounts-box" class="hidden" style="margin-bottom:0.95rem;">
-            <div class="stat-label" style="margin-bottom:0.4rem;">本机已登录账户（点击快速填充）：</div>
-            <div id="saved-accounts-list" class="row" style="gap:0.4rem;"></div>
-          </div>
-
-          <div id="auth-panel-login" role="tabpanel" aria-labelledby="tab-auth-login">
-            <form id="login-form">
-              <label for="login-name">用户名或邮箱</label>
-              <input id="login-name" name="username" autocomplete="username" spellcheck="false" required autofocus placeholder="输入用户名或注册邮箱">
-              <label for="login-pass">密码</label>
-              <div class="pw-field">
-                <input id="login-pass" name="password" type="password" autocomplete="current-password" required placeholder="输入登录密码">
-                <button type="button" class="sm pw-toggle" data-target="login-pass" aria-pressed="false">显示</button>
-              </div>
-              <button type="submit" class="primary" style="width:100%;">登录控制台</button>
-            </form>
-          </div>
-
-          <div id="auth-panel-register" role="tabpanel" aria-labelledby="tab-auth-reg" hidden="until-found">
-            <div id="reg-status-hint" class="alert info" style="padding:0.5rem 0.72rem;font-size:0.8rem;"></div>
-            <form id="register-form">
-              <label for="reg-name">用户名（2-32 位字母/数字/下划线/汉字）</label>
-              <input id="reg-name" name="username" autocomplete="username" spellcheck="false" required placeholder="例如：dev_alice">
-              <label for="reg-email" id="reg-email-label">邮箱</label>
-              <input id="reg-email" name="email" type="email" autocomplete="email" spellcheck="false" placeholder="user@example.com">
-              <label for="reg-pass">密码（6-72 位）</label>
-              <div class="pw-field">
-                <input id="reg-pass" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="72" required placeholder="至少 6 位安全密码">
-                <button type="button" class="sm pw-toggle" data-target="reg-pass" aria-pressed="false">显示</button>
-              </div>
-              <label for="reg-invite" id="reg-invite-label">邀请码（选填）</label>
-              <input id="reg-invite" name="invite_code" spellcheck="false" placeholder="如有推荐人邀请码可填写">
-              <button type="submit" class="primary" id="reg-submit-btn" style="width:100%;">注册并自动登录</button>
-            </form>
-          </div>
-        </div>
+      <!-- 四大核心特性矩阵 -->
+      <div class="pillars-grid" aria-label="核心能力特点">
+        <article class="pillar-card c-emerald">
+          <div class="pillar-num">01 · EXTREME SPEED</div>
+          <h3 class="pillar-title">极速首字与零阻塞并发</h3>
+          <p class="pillar-desc">Redis 原子预扣 + HTTP Keep-Alive 连接池 + 渠道优先级自动熔断，大流量高并发下依然毫秒吐字。</p>
+        </article>
+        <article class="pillar-card c-coral">
+          <div class="pillar-num">02 · AUTHENTIC UPSTREAM</div>
+          <h3 class="pillar-title">官方原版满血模型直连</h3>
+          <p class="pillar-desc">完整透传官方响应指纹、Thinking 与工具调用字段，绝不偷偷降智或替换为低配模型。</p>
+        </article>
+        <article class="pillar-card c-azure">
+          <div class="pillar-num">03 · MICRO-YUAN LEDGER</div>
+          <h3 class="pillar-title">微元精度与按帧实扣</h3>
+          <p class="pillar-desc">1 元 = 1,000,000 整数微元核算，断连智能截断补扣，每一笔流水与请求明细清晰可追溯。</p>
+        </article>
+        <article class="pillar-card c-accent">
+          <div class="pillar-num">04 · NEW API WORKSPACE</div>
+          <h3 class="pillar-title">多账户统筹与二进制护盾</h3>
+          <p class="pillar-desc">普通用户与管理员完全独立分道认证，二进制定长 HMAC 帧（RGB2）防御 Cookie 伪造与 SQL 冒领。</p>
+        </article>
       </div>
 
       <!-- 公开模型定价广场 -->
@@ -1382,10 +2210,16 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">公开模型与分组费率目录</h2>
-            <p class="muted" style="margin:0.2rem 0 0 0;">实时展示公开计费分组折后单价（1 元 = 1,000,000 微元，按实际 Token 精算）</p>
+            <p class="muted" style="margin:0.2rem 0 0 0;">透明展示各公开分组折扣倍率与每百万 Token 精算单价（1 元 = 1,000,000 微元）</p>
           </div>
           <div class="row">
-            <input id="pub-pricing-search" class="inline-input" placeholder="搜索模型名（如 claude / gpt-4o）" style="min-width:260px;max-width:100%;">
+            <div class="filter-pills" id="pub-provider-filters" role="group" aria-label="按模型厂商筛选">
+              <button type="button" class="filter-pill" data-pfilter="" aria-pressed="true">全部</button>
+              <button type="button" class="filter-pill" data-pfilter="claude" aria-pressed="false">Claude</button>
+              <button type="button" class="filter-pill" data-pfilter="gpt" aria-pressed="false">OpenAI</button>
+              <button type="button" class="filter-pill" data-pfilter="gemini" aria-pressed="false">Gemini</button>
+            </div>
+            <input id="pub-pricing-search" class="inline-input" placeholder="搜索模型名（如 claude / gpt-4o）" style="min-width:255px;max-width:100%;">
             <button type="button" class="sm" id="refresh-public-pricing">刷新定价</button>
           </div>
         </div>
@@ -1402,68 +2236,198 @@
       </section>
     </section>
 
-    <!-- ==================== 登录后工作台 ==================== -->
+    <!-- ==================== 阶段二：独立个人登录 / 管理员安全通道 ==================== -->
+    <section id="login-view" class="hidden">
+      <div class="portal-wrap">
+        <div class="portal-back-bar">
+          <button type="button" class="sm ghost" id="back-showcase-btn">← 返回产品展示页</button>
+          <span class="pill" id="portal-env-pill">RGB2 二进制帧会话签名 · 同源 CSRF 防护</span>
+        </div>
+
+        <div class="portal-shell" id="portal-shell" data-portal="customer">
+          <aside class="portal-aside" aria-label="入口安全说明">
+            <div>
+              <span class="pill accent" id="portal-aside-badge">个人用户与开发者入口</span>
+              <h1 class="portal-aside-title" id="portal-aside-title">进入您的专属多模型 API 控制台</h1>
+              <p id="portal-aside-desc" class="muted" style="margin:0 0 1rem 0;line-height:1.65;">
+                登录后可创建跨协议令牌、设置模型/IP 白名单、兑换卡密并实时追踪每百万分之一的微元级账单流水。
+              </p>
+              <ul class="portal-check-list" id="portal-aside-list">
+                <li><strong>分组弹性倍率：</strong>按授权分组自动享受官方基准与折扣倍率</li>
+                <li><strong>多账户记录保存：</strong>支持开发者便捷记录并切换多个常用个人账号</li>
+                <li><strong>推广返利闭环：</strong>分享邀请码，受邀人充值自动实时结算分佣</li>
+              </ul>
+            </div>
+
+            <div class="portal-hint-box">
+              <div style="font-size:0.78rem;font-weight:600;margin-bottom:0.2rem;">身份严格分离提示</div>
+              <div style="font-size:0.74rem;line-height:1.52;" class="muted">管理员账号与普通用户走独立身份端点与二进制帧签发校验，禁止普通用户凭用户名欺骗冒领后台。</div>
+            </div>
+          </aside>
+
+          <div class="auth-card">
+            <nav class="auth-tabs" role="tablist" focusgroup="tablist nomemory" aria-label="认证模式">
+              <button type="button" class="tab" role="tab" aria-selected="true" id="tab-auth-login" data-authtab="login">用户登录</button>
+              <button type="button" class="tab" role="tab" aria-selected="false" id="tab-auth-reg" data-authtab="register">自助注册</button>
+              <button type="button" class="tab" role="tab" aria-selected="false" id="tab-auth-admin" data-authtab="admin">管理员入口</button>
+            </nav>
+
+            <div id="saved-accounts-box" class="hidden" style="margin-bottom:0.95rem;">
+              <div class="stat-label" style="margin-bottom:0.42rem;">本机已保存个人账户（点击快速填充）：</div>
+              <div id="saved-accounts-list" class="row" style="gap:0.4rem;"></div>
+            </div>
+
+            <div id="auth-panel-login" role="tabpanel" aria-labelledby="tab-auth-login">
+              <form id="login-form">
+                <label for="login-name">用户账号或注册邮箱</label>
+                <input id="login-name" name="username" autocomplete="username" spellcheck="false" required placeholder="输入普通用户账号或邮箱">
+                <label for="login-pass">登录密码</label>
+                <div class="pw-field">
+                  <input id="login-pass" name="password" type="password" autocomplete="current-password" required placeholder="输入用户登录密码">
+                  <button type="button" class="sm pw-toggle" data-target="login-pass" aria-pressed="false">显示</button>
+                </div>
+                <button type="submit" class="primary" style="width:100%;">登录用户控制台</button>
+              </form>
+            </div>
+
+            <div id="auth-panel-register" role="tabpanel" aria-labelledby="tab-auth-reg" hidden="until-found">
+              <div id="reg-status-hint" class="alert info" style="padding:0.52rem 0.75rem;font-size:0.8rem;"></div>
+              <form id="register-form">
+                <label for="reg-name">用户名（2-32 位字母/数字/下划线/汉字）</label>
+                <input id="reg-name" name="username" autocomplete="username" spellcheck="false" required placeholder="例如：dev_alice">
+                <label for="reg-email" id="reg-email-label">邮箱</label>
+                <input id="reg-email" name="email" type="email" autocomplete="email" spellcheck="false" placeholder="user@example.com">
+                <label for="reg-pass">密码（6-72 位）</label>
+                <div class="pw-field">
+                  <input id="reg-pass" name="password" type="password" autocomplete="new-password" minlength="6" maxlength="72" required placeholder="至少 6 位安全密码">
+                  <button type="button" class="sm pw-toggle" data-target="reg-pass" aria-pressed="false">显示</button>
+                </div>
+                <label for="reg-invite" id="reg-invite-label">邀请码（选填）</label>
+                <input id="reg-invite" name="invite_code" spellcheck="false" placeholder="如有推荐人邀请码可填写">
+                <button type="submit" class="primary" id="reg-submit-btn" style="width:100%;">创建用户账号并登录</button>
+              </form>
+            </div>
+
+            <div id="auth-panel-admin" role="tabpanel" aria-labelledby="tab-auth-admin" hidden="until-found">
+              <div class="alert info" style="padding:0.55rem 0.78rem;font-size:0.8rem;margin-bottom:0.85rem;">
+                独立管理端点 <span class="mono">/console/admin/login</span>：二进制恒定时间账户核验 + 严格 <span class="mono">role=admin</span> 绑定，非管理员访问将拒绝并写入审计。
+              </div>
+              <form id="admin-login-form">
+                <label for="adm-login-name">管理员专用账号（区分大小写）</label>
+                <input id="adm-login-name" name="admin_username" autocomplete="username" spellcheck="false" required placeholder="输入管理员账号（非普通用户名）">
+                <label for="adm-login-pass">管理员密码</label>
+                <div class="pw-field">
+                  <input id="adm-login-pass" name="admin_password" type="password" autocomplete="current-password" required placeholder="输入管理员高强度密码">
+                  <button type="button" class="sm pw-toggle" data-target="adm-login-pass" aria-pressed="false">显示</button>
+                </div>
+                <button type="submit" class="admin-entry-btn" id="adm-login-submit-btn" style="width:100%;min-block-size:40px;font-size:0.9rem;">验证身份并进入管理统筹中心</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 阶段三：New API 风格可折叠工作台 ==================== -->
     <section id="app-view" class="hidden">
-      <div class="workspace-shell">
+      <div class="workspace-shell" id="workspace-shell">
         <aside class="desktop-sidebar sidebar-panel" aria-label="控制台主导航">
+          <div class="sidebar-top-row">
+            <div class="sidebar-user-card">
+              <div class="sidebar-user-avatar" id="sb-avatar">A</div>
+              <div class="sb-user-text" style="min-inline-size:0;flex:1;">
+                <div id="sb-user-name" class="truncate" style="font-weight:600;font-size:0.86rem;">-</div>
+                <div id="sb-user-role" class="muted" style="font-size:0.72rem;">-</div>
+              </div>
+            </div>
+            <button type="button" id="sidebar-collapse-btn" class="sidebar-collapse-btn" aria-label="折叠或展开侧边栏" title="折叠 / 展开导航栏">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+          </div>
+
+          <div id="sidebar-admin-section" class="hidden">
+            <div class="nav-group-title">管理员治理中心</div>
+            <div class="nav-list">
+              <button type="button" class="tab-nav-btn tab hidden" role="tab" aria-selected="false" id="admin-tab-btn" data-tab="admin" data-admjump="analytics" title="全盘运营总览">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                <span class="nav-label">全盘统计分析</span>
+              </button>
+              <button type="button" class="tab-nav-btn adm-sb-btn" data-admjump="users" title="用户与分组统筹">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                <span class="nav-label">用户与分组</span>
+              </button>
+              <button type="button" class="tab-nav-btn adm-sb-btn" data-admjump="groups" title="分组治理配置">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/></svg>
+                <span class="nav-label">分组治理</span>
+              </button>
+              <button type="button" class="tab-nav-btn adm-sb-btn" data-admjump="channels" title="渠道与密钥运维">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                <span class="nav-label">上游渠道</span>
+              </button>
+              <button type="button" class="tab-nav-btn adm-sb-btn" data-admjump="redemptions" title="卡密兑换码">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+                <span class="nav-label">卡密兑换码</span>
+              </button>
+              <button type="button" class="tab-nav-btn adm-sb-btn" data-admjump="options" title="系统配置">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.4 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+                <span class="nav-label">系统配置</span>
+              </button>
+              <button type="button" class="tab-nav-btn adm-sb-btn" data-admjump="audit" title="全局账单与审计">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span class="nav-label">账单与审计</span>
+              </button>
+            </div>
+          </div>
+
           <div>
-            <div class="nav-group-title">工作台</div>
+            <div class="nav-group-title">个人工作台</div>
             <nav class="nav-list tabs" role="tablist" focusgroup="tablist nomemory" aria-label="主导航">
-              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="true" id="tab-bills" data-tab="bills">
+              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="true" id="tab-bills" data-tab="bills" title="我的账单">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
-                <span>我的账单</span>
+                <span class="nav-label">我的账单</span>
               </button>
-              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-cust-stats" data-tab="cust-stats">
+              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-cust-stats" data-tab="cust-stats" title="用量统计">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-                <span>用量统计</span>
+                <span class="nav-label">用量统计</span>
               </button>
-              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-ledger" data-tab="ledger">
+              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-ledger" data-tab="ledger" title="充值与流水">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
-                <span>充值与流水</span>
+                <span class="nav-label">充值与流水</span>
               </button>
             </nav>
           </div>
 
           <div>
-            <div class="nav-group-title">开发者</div>
+            <div class="nav-group-title">开发者密钥</div>
             <div class="nav-list">
-              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-tokens" data-tab="tokens">
+              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-tokens" data-tab="tokens" title="API 令牌">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
-                <span>API 令牌</span>
+                <span class="nav-label">API 令牌</span>
               </button>
-              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-groups" data-tab="groups">
+              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-groups" data-tab="groups" title="分组与定价">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-                <span>分组与定价</span>
+                <span class="nav-label">分组与定价</span>
               </button>
-              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-aff" data-tab="aff">
+              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-aff" data-tab="aff" title="邀请返利">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
-                <span>邀请返利</span>
+                <span class="nav-label">邀请返利</span>
               </button>
-              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-account" data-tab="account">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                <span>账户与接入</span>
-              </button>
-            </div>
-          </div>
-
-          <div id="sidebar-admin-section" class="hidden">
-            <div class="nav-group-title">系统治理</div>
-            <div class="nav-list">
-              <button type="button" class="tab-nav-btn tab hidden" role="tab" aria-selected="false" id="admin-tab-btn" data-tab="admin">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                <span>管理员统筹中心</span>
+              <button type="button" class="tab-nav-btn tab" role="tab" aria-selected="false" id="tab-account" data-tab="account" title="账户与接入">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>
+                <span class="nav-label">账户与接入</span>
               </button>
             </div>
           </div>
         </aside>
 
         <div class="workspace-content">
+          <nav id="mobile-pill-nav" class="mobile-pill-nav" aria-label="移动端控制台标签"></nav>
           <!-- KPI 概览卡 -->
           <div class="kpi-grid">
-            <div class="kpi-card">
+            <div class="kpi-card kpi-hero">
               <div class="kpi-top">
                 <span class="stat-label">可用余额</span>
-                <button type="button" class="sm ghost" data-jump-tab="ledger" style="padding:0.1rem 0.4rem;min-block-size:22px;font-size:0.74rem;color:var(--accent);">卡密充值</button>
+                <button type="button" class="sm ghost" data-jump-tab="ledger" style="padding:0.12rem 0.48rem;min-block-size:22px;font-size:0.74rem;color:var(--accent);">卡密充值</button>
               </div>
               <div class="stat-value" id="stat-balance">-</div>
               <div class="kpi-sub mono num" id="stat-balance-micro">-</div>
@@ -1474,19 +2438,19 @@
                 <span class="pill" id="stat-status">-</span>
               </div>
               <div class="stat-value" id="stat-reserved">-</div>
-              <div class="kpi-sub">实时请求预占，结束自动多退少补</div>
+              <div class="kpi-sub">请求并发预占，结束自动多退少补</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-top">
                 <span class="stat-label">当前授权分组</span>
-                <button type="button" class="sm ghost" data-jump-tab="groups" style="padding:0.1rem 0.4rem;min-block-size:22px;font-size:0.74rem;">费率</button>
+                <button type="button" class="sm ghost" data-jump-tab="groups" style="padding:0.12rem 0.48rem;min-block-size:22px;font-size:0.74rem;">费率详情</button>
               </div>
               <div id="stat-my-groups" style="margin-top:0.25rem;display:flex;flex-wrap:wrap;gap:0.35rem;" class="muted">-</div>
             </div>
             <div class="kpi-card">
               <div class="kpi-top">
                 <span class="stat-label">邀请推广</span>
-                <button type="button" class="sm ghost" data-jump-tab="aff" style="padding:0.1rem 0.4rem;min-block-size:22px;font-size:0.74rem;">返利中心</button>
+                <button type="button" class="sm ghost" data-jump-tab="aff" style="padding:0.12rem 0.48rem;min-block-size:22px;font-size:0.74rem;">返利中心</button>
               </div>
               <div class="stat-value" id="stat-aff-code">-</div>
               <div class="kpi-sub num" id="stat-aff-summary">-</div>
@@ -1498,7 +2462,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title">最近调用账单（最新 50 条）</h2>
-                <p class="muted" id="bills-caption" style="margin:0.15rem 0 0 0;">每笔 API 调用的毫秒级首字耗时、Token 用量与真实扣费</p>
+                <p class="muted" id="bills-caption" style="margin:0.15rem 0 0 0;">透明追踪每笔跨协议调用的首字延时、Token 明细与微元级实扣金额</p>
               </div>
               <div class="row">
                 <button type="button" class="sm primary" data-jump-tab="tokens">管理令牌</button>
@@ -1537,21 +2501,22 @@
 
             <div class="charts-grid">
               <div class="chart-card">
-                <div class="card-header" style="margin-bottom:0.6rem;">
-                  <h3 class="card-title" style="font-size:0.92rem;">每日请求与扣费趋势</h3>
+                <div class="card-header" style="margin-bottom:0.65rem;">
+                  <h3 class="card-title" style="font-size:0.92rem;">每日请求量与费用走势</h3>
                   <div class="chart-legend">
-                    <span><i class="legend-dot" style="background:var(--accent)"></i>成功调用</span>
-                    <span><i class="legend-dot" style="background:var(--danger)"></i>异常/失败</span>
+                    <span><i class="legend-dot" style="background:var(--emerald)"></i>成功请求</span>
+                    <span><i class="legend-dot" style="background:var(--danger)"></i>异常/断连</span>
+                    <span><i class="legend-dot" style="background:var(--accent)"></i>当日消费曲线</span>
                   </div>
                 </div>
                 <div id="cust-daily-chart" class="chart-wrap"></div>
               </div>
               <div class="chart-card">
-                <div class="card-header" style="margin-bottom:0.6rem;">
-                  <h3 class="card-title" style="font-size:0.92rem;">模型消耗排行</h3>
-                  <span class="muted" style="font-size:0.75rem;">按实扣费用占比</span>
+                <div class="card-header" style="margin-bottom:0.65rem;">
+                  <h3 class="card-title" style="font-size:0.92rem;">模型消耗构成</h3>
+                  <span class="muted" style="font-size:0.75rem;">多模型实扣占比</span>
                 </div>
-                <div id="cust-model-chart" class="model-bar-list"></div>
+                <div id="cust-model-chart"></div>
               </div>
             </div>
 
@@ -1583,7 +2548,7 @@
             <form id="redeem-form" class="subcard">
               <div class="card-header" style="margin-bottom:0.55rem;">
                 <h2 class="card-title" style="font-size:0.94rem;">卡密在线兑换</h2>
-                <span class="muted" style="font-size:0.78rem;">支持管理员批量生成的 rg-card-* 充值兑换码</span>
+                <span class="muted" style="font-size:0.78rem;">支持管理员生成的 rg-card-* 充值兑换码，实时入账并触发邀请返佣</span>
               </div>
               <div class="row">
                 <input id="redeem-code" class="inline-input mono" style="flex:1;min-width:220px;" required placeholder="粘贴 rg-card-... 卡密兑换码">
@@ -1608,7 +2573,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title" id="tokens-caption">API 密钥令牌管理</h2>
-                <p class="muted" style="margin:0.15rem 0 0 0;">独立限额、分组授权、可用模型白名单与来源 IP/CIDR 安全管控</p>
+                <p class="muted" style="margin:0.15rem 0 0 0;">支持独立费用封顶、分组权限范围、可用模型白名单与来源 IP/CIDR 安全管控</p>
               </div>
               <button type="button" class="primary" id="open-create-token">新建 API 令牌</button>
             </div>
@@ -1694,8 +2659,8 @@
 
           <!-- 8. 管理员统筹中心 -->
           <section id="panel-admin" role="tabpanel" aria-labelledby="admin-tab-btn" hidden="until-found">
-            <div class="card" style="padding:0.9rem 1.15rem;">
-              <div class="row" style="justify-content:space-between;margin-bottom:0.75rem;">
+            <div class="card" style="padding:0.95rem 1.2rem;">
+              <div class="row" style="justify-content:space-between;margin-bottom:0.8rem;">
                 <h2 class="card-title">管理员全局统筹中心</h2>
                 <div id="admin-status-box" class="row" style="gap:0.4rem;"></div>
               </div>
@@ -1730,21 +2695,22 @@
 
               <div class="charts-grid">
                 <div class="chart-card">
-                  <div class="card-header" style="margin-bottom:0.6rem;">
-                    <h3 class="card-title" style="font-size:0.92rem;">平台每日请求量与营收趋势</h3>
+                  <div class="card-header" style="margin-bottom:0.65rem;">
+                    <h3 class="card-title" style="font-size:0.92rem;">平台每日请求与营收走势</h3>
                     <div class="chart-legend">
-                      <span><i class="legend-dot" style="background:var(--accent)"></i>成功请求</span>
+                      <span><i class="legend-dot" style="background:var(--emerald)"></i>成功请求</span>
                       <span><i class="legend-dot" style="background:var(--danger)"></i>异常/断连</span>
+                      <span><i class="legend-dot" style="background:var(--accent)"></i>营收曲线</span>
                     </div>
                   </div>
                   <div id="adm-daily-chart" class="chart-wrap"></div>
                 </div>
                 <div class="chart-card">
-                  <div class="card-header" style="margin-bottom:0.6rem;">
-                    <h3 class="card-title" style="font-size:0.92rem;">模型营收分布 Top 6</h3>
+                  <div class="card-header" style="margin-bottom:0.65rem;">
+                    <h3 class="card-title" style="font-size:0.92rem;">模型营收构成 Top 6</h3>
                     <span class="muted" style="font-size:0.75rem;">实时累计消耗（元）</span>
                   </div>
-                  <div id="adm-model-chart" class="model-bar-list"></div>
+                  <div id="adm-model-chart"></div>
                 </div>
               </div>
 
@@ -1942,20 +2908,11 @@
   </main>
 
   <footer class="site-footer">
-    Relay Gateway · 高精度整数微元计量 · 全链路安全审计 · 原生多协议支持
+    Relay Gateway · 整数微元高精度计费 · 多协议智能路由 · 全链路安全审计
   </footer>
 
   <!-- ==================== Top-Layer Popover Toast 栈 ==================== -->
   <div id="toast-region" class="toast-region" popover="manual" role="status" aria-live="polite" aria-atomic="true"></div>
-
-  <!-- ==================== 移动端顶部侧滑导航抽屉 ==================== -->
-  <dialog id="mobile-drawer" class="drawer" aria-label="移动端控制台导航">
-    <div class="dlg-head">
-      <strong>控制台导航</strong>
-      <button type="button" class="ghost icon-btn" data-close="mobile-drawer" aria-label="关闭导航菜单">×</button>
-    </div>
-    <div class="dlg-body" id="mobile-drawer-body" style="padding:0.85rem;"></div>
-  </dialog>
 
   <!-- ==================== 各类功能弹窗 ==================== -->
   <dialog id="token-dialog" aria-labelledby="token-dialog-title">
@@ -2266,6 +3223,7 @@
     let currentUser = null;
     let siteConfig = {};
     let cachedPricingGroups = [];
+    let activeProviderFilter = "";
     let cachedCustomerGroups = [];
     let cachedMyTokens = [];
     let cachedAdminGroups = [];
@@ -2273,6 +3231,31 @@
     let cachedAdminCustomers = [];
     let cachedRedemptions = [];
     let activeCustomerID = 0;
+
+    // 多模型协调色板（明/暗模式自适应 CSS 变量）
+    const SERIES_COLORS = ["var(--emerald)", "var(--coral)", "var(--azure)", "var(--accent)", "var(--rose)", "var(--teal)"];
+    function detectProvider(name) {
+      const s = String(name || "").toLowerCase();
+      if (s.includes("claude") || s.includes("anthropic")) return { label: "Claude", cls: "coral", color: "var(--coral)" };
+      if (s.includes("gpt") || s.includes("openai") || s.includes("embedding") || /^o[134]/.test(s)) return { label: "OpenAI", cls: "emerald", color: "var(--emerald)" };
+      if (s.includes("gemini") || s.includes("google")) return { label: "Gemini", cls: "azure", color: "var(--azure)" };
+      return { label: "Model", cls: "accent", color: "var(--accent)" };
+    }
+    function modelBadgeNode(modelName) {
+      const pv = detectProvider(modelName);
+      const wrap = document.createElement("span");
+      wrap.className = "row";
+      wrap.style.gap = "0.42rem";
+      wrap.style.flexWrap = "nowrap";
+      const dot = document.createElement("i");
+      dot.className = "p-dot";
+      dot.style.background = pv.color;
+      const txt = document.createElement("span");
+      txt.className = "mono";
+      txt.textContent = modelName || "-";
+      wrap.append(dot, txt);
+      return wrap;
+    }
 
     // ---------------- Theme Persistence & Multi-Tab Sync ----------------
     function syncThemeSelectUI() {
@@ -2296,7 +3279,7 @@
       if (e.key === "rg_theme") syncThemeSelectUI();
     });
 
-    // ---------------- Top-Layer Animated Dialog Helpers ----------------
+    // ---------------- Top-Layer Dialog Helpers ----------------
     const canTransitionDisplay = (() => {
       const d = document.createElement("dialog");
       return "transitionBehavior" in d.style;
@@ -2324,69 +3307,205 @@
       });
     });
 
-    // ---------------- Mobile Drawer ----------------
-    const mobileDrawer = $("mobile-drawer");
-    const mobileDrawerBody = $("mobile-drawer-body");
-    const desktopSidebar = document.querySelector(".desktop-sidebar");
-    function updateMobileNavVisibility() {
-      const btn = $("mobile-nav-btn");
-      if (!btn) return;
-      btn.classList.toggle("has-session", !!currentUser);
+    // ---------------- 3-Stage View Router, Collapsible Sidebar & Mobile Pill Nav ----------------
+    let currentViewStage = "showcase";
+    let currentAuthMode = "login";
+
+    function showView(stage, opts = {}) {
+      currentViewStage = stage;
+      const isApp = stage === "app";
+      const isLogin = stage === "login";
+      $("showcase-view").classList.toggle("hidden", stage !== "showcase");
+      $("login-view").classList.toggle("hidden", !isLogin);
+      $("app-view").classList.toggle("hidden", !isApp);
+      document.body.classList.toggle("is-auth", isApp);
+      $("public-nav-group").classList.toggle("hidden", stage !== "showcase");
+      $("user-bar").classList.toggle("hidden", !isApp);
+      if (isLogin) {
+        const mode = opts.mode || currentAuthMode || "login";
+        activateAuthTab(mode);
+        if (!opts.skipFocus) {
+          setTimeout(() => {
+            if (mode === "admin") $("adm-login-name")?.focus();
+            else if (mode === "register") $("reg-name")?.focus();
+            else $("login-name")?.focus();
+          }, 30);
+        }
+      }
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
-    function syncMobileDrawerItems() {
-      if (!desktopSidebar || !mobileDrawerBody) return;
-      mobileDrawerBody.replaceChildren();
-      desktopSidebar.querySelectorAll("div > .nav-group-title").forEach((hdr) => {
-        const sec = hdr.parentElement;
-        if (sec.classList.contains("hidden")) return;
-        const title = document.createElement("div");
-        title.className = "nav-group-title";
-        title.style.marginTop = "0.6rem";
-        title.textContent = hdr.textContent;
-        mobileDrawerBody.append(title);
-        sec.querySelectorAll(".tab-nav-btn").forEach((srcBtn) => {
-          if (srcBtn.classList.contains("hidden")) return;
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "tab-nav-btn";
-          b.setAttribute("aria-selected", srcBtn.getAttribute("aria-selected") || "false");
-          b.textContent = srcBtn.textContent.trim();
-          b.addEventListener("click", async () => {
-            closeTopLayer(mobileDrawer);
-            await activateMainTab(srcBtn.dataset.tab);
-          });
-          mobileDrawerBody.append(b);
-        });
+
+    (() => {
+      const shell = $("workspace-shell");
+      const btn = $("sidebar-collapse-btn");
+      if (!shell || !btn) return;
+      try {
+        if (localStorage.getItem("rg_sb_collapsed") === "1") shell.classList.add("is-collapsed");
+      } catch {}
+      btn.addEventListener("click", () => {
+        const next = !shell.classList.contains("is-collapsed");
+        shell.classList.toggle("is-collapsed", next);
+        try { localStorage.setItem("rg_sb_collapsed", next ? "1" : "0"); } catch {}
       });
-      if (currentUser) {
-        const foot = document.createElement("div");
-        foot.className = "subcard";
-        foot.style.marginTop = "1rem";
-        const uLine = document.createElement("div");
-        uLine.style.fontWeight = "600";
-        uLine.style.marginBottom = "0.55rem";
-        uLine.textContent = currentUser.name + " · " + currentUser.role;
-        const actRow = document.createElement("div");
-        actRow.className = "row";
-        const sw = document.createElement("button");
-        sw.type = "button"; sw.className = "sm"; sw.textContent = "切换账户";
-        sw.addEventListener("click", () => { closeTopLayer(mobileDrawer); $("switch-account-btn").click(); });
-        const lo = document.createElement("button");
-        lo.type = "button"; lo.className = "sm danger"; lo.textContent = "退出登录";
-        lo.addEventListener("click", () => { closeTopLayer(mobileDrawer); $("logout-btn").click(); });
-        actRow.append(sw, lo);
-        foot.append(uLine, actRow);
-        mobileDrawerBody.append(foot);
+    })();
+
+    function syncMobilePillNav() {
+      const bar = $("mobile-pill-nav");
+      if (!bar || !currentUser) return;
+      bar.replaceChildren();
+      const items = [];
+      if (currentUser.role === "admin") {
+        items.push(
+          { label: "全盘统计", tab: "admin", sub: "analytics" },
+          { label: "用户分组", tab: "admin", sub: "users" },
+          { label: "分组配置", tab: "admin", sub: "groups" },
+          { label: "上游渠道", tab: "admin", sub: "channels" },
+          { label: "卡密管理", tab: "admin", sub: "redemptions" },
+          { label: "系统配置", tab: "admin", sub: "options" },
+          { label: "全局审计", tab: "admin", sub: "audit" },
+        );
+      }
+      items.push(
+        { label: "我的账单", tab: "bills" },
+        { label: "用量统计", tab: "cust-stats" },
+        { label: "充值流水", tab: "ledger" },
+        { label: "API 令牌", tab: "tokens" },
+        { label: "分组定价", tab: "groups" },
+        { label: "邀请返利", tab: "aff" },
+        { label: "账户接入", tab: "account" },
+      );
+      for (const it of items) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "mpill";
+        b.dataset.mtab = it.tab;
+        if (it.sub) b.dataset.madm = it.sub;
+        b.textContent = it.label;
+        b.addEventListener("click", () => activateMainTab(it.tab, it.sub));
+        bar.append(b);
       }
     }
-    $("mobile-nav-btn").addEventListener("click", () => {
-      syncMobileDrawerItems();
-      $("mobile-nav-btn").setAttribute("aria-expanded", "true");
-      openDialog(mobileDrawer);
+
+    function updateMobilePillSelection(activeTab, activeAdmSub) {
+      const bar = $("mobile-pill-nav");
+      if (!bar) return;
+      bar.querySelectorAll("button.mpill").forEach((b) => {
+        const sel = activeTab === "admin"
+          ? (b.dataset.mtab === "admin" && b.dataset.madm === activeAdmSub)
+          : (b.dataset.mtab === activeTab && !b.dataset.madm);
+        b.setAttribute("aria-selected", String(sel));
+      });
+    }
+
+    // ---------------- Showcase Live Streaming Benchmark Theater ----------------
+    const SIM_SCENARIOS = {
+      claude: {
+        ttft: "142 ms",
+        tps: "96 tok/s",
+        verify: "Anthropic Official",
+        maxCostYuan: 0.00468,
+        reqMethod: "POST /anthropic/v1/messages · stream=true · status=200 OK",
+        reqUpstream: "channel: ch-claude-direct · signature: claude-sonnet-4-5-20250929",
+        footNote: "原生透传 Claude Code Thinking 思考链、Tool Calling 与 Prompt Caching 精确计费。",
+        color: "var(--coral)",
+        text: `// [Verified Anthropic Messages Stream] 0.14s TTFT\nexport async function createAtomicLimiter(redis: RedisClient) {\n  // 1. 整数微元预扣：杜绝浮点累积误差，高并发无超卖\n  const script = \`\n    local bal = tonumber(redis.call("GET", KEYS[1]) or "0")\n    if bal < tonumber(ARGV[1]) then return -1 end\n    return redis.call("DECRBY", KEYS[1], ARGV[1])\n  \`;\n  return (custKey: string, microYuan: number) =>\n    redis.eval(script, 1, custKey, Math.trunc(microYuan));\n}\n\n[✓] usage: input_tokens=412 output_tokens=186 cache_read=1024`,
+      },
+      gpt: {
+        ttft: "168 ms",
+        tps: "114 tok/s",
+        verify: "OpenAI Direct",
+        maxCostYuan: 0.00394,
+        reqMethod: "POST /v1/chat/completions · stream=true · status=200 OK",
+        reqUpstream: "channel: ch-openai-tier5 · model_fingerprint: fp_official_4o",
+        footNote: "全面支持 /v1/chat/completions、/v1/responses 与 Embeddings 高并发批处理。",
+        color: "var(--emerald)",
+        text: `# [Verified OpenAI Streaming SSE] 0.17s TTFT\nasync def route_with_weighted_failover(model: str, channels: list):\n    # 按优先级与健康权重挑选官方直连节点，失败自动无感切换\n    candidates = sorted(\n        [c for c in channels if c.healthy and model in c.models],\n        key=lambda c: (-c.priority, -c.weight),\n    )\n    for ch in candidates:\n        async with ch.stream(model) as sse:\n            yield sse\n\n[✓] prompt_tokens=328 completion_tokens=149 · 0 retries`,
+      },
+      gemini: {
+        ttft: "118 ms",
+        tps: "148 tok/s",
+        verify: "Google Vertex/AI Studio",
+        maxCostYuan: 0.00112,
+        reqMethod: "POST /v1beta/models/gemini-2.5-flash:streamGenerateContent · 200 OK",
+        reqUpstream: "channel: ch-gemini-native · schema: native_v1beta_passthrough",
+        footNote: "原生 /v1beta 与 OpenAI 协议热互转，保留百万上下文缓存与函数调用精度。",
+        color: "var(--azure)",
+        text: `// [Verified Gemini Native Stream] 0.12s TTFT · 148 tok/s\n{\n  "routing_decision": "ch-gemini-native",\n  "protocol_translation": "zero-loss-native",\n  "billing_precision": "1_micro_yuan (10^-6 CNY)",\n  "safety_check": "stream_chunk_usage_settled",\n  "quality_guarantee": "Full-precision official weights verified"\n}\n\n[✓] candidatesTokenCount=192 · totalBillableMicro=1120`,
+      },
+    };
+    let activeSimKey = "claude";
+    let simTimer = null;
+    let simPaused = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function startStreamTheater(key = activeSimKey) {
+      activeSimKey = SIM_SCENARIOS[key] ? key : "claude";
+      const sc = SIM_SCENARIOS[activeSimKey];
+      if (simTimer) { clearInterval(simTimer); simTimer = null; }
+      document.querySelectorAll(".sim-model-btn").forEach((b) => {
+        b.setAttribute("aria-selected", String(b.dataset.sim === activeSimKey));
+      });
+      $("sim-ttft").textContent = sc.ttft;
+      $("sim-tps").textContent = sc.tps;
+      $("sim-verify").textContent = sc.verify;
+      $("sim-req-method").textContent = sc.reqMethod;
+      $("sim-req-upstream").textContent = sc.reqUpstream;
+      $("sim-foot-note").textContent = sc.footNote;
+      $("sim-stream-caret").style.background = sc.color;
+
+      const textEl = $("sim-stream-text");
+      const costEl = $("sim-cost");
+      if (simPaused) {
+        textEl.textContent = sc.text;
+        costEl.textContent = "¥" + sc.maxCostYuan.toFixed(6);
+        return;
+      }
+      let pos = 0;
+      textEl.textContent = "";
+      costEl.textContent = "¥0.000000";
+      simTimer = setInterval(() => {
+        pos = Math.min(sc.text.length, pos + 5);
+        textEl.textContent = sc.text.slice(0, pos);
+        const ratio = pos / sc.text.length;
+        costEl.textContent = "¥" + (sc.maxCostYuan * ratio).toFixed(6);
+        if (pos >= sc.text.length) {
+          clearInterval(simTimer);
+          simTimer = null;
+        }
+      }, 28);
+    }
+
+    document.querySelectorAll(".sim-model-btn").forEach((btn) => {
+      btn.addEventListener("click", () => startStreamTheater(btn.dataset.sim));
     });
-    mobileDrawer.addEventListener("close", () => {
-      $("mobile-nav-btn").setAttribute("aria-expanded", "false");
+    $("sim-replay-btn").addEventListener("click", () => {
+      simPaused = false;
+      $("showcase-view").classList.remove("animations-paused");
+      $("sim-pause-btn").textContent = "暂停动画";
+      startStreamTheater(activeSimKey);
     });
+    $("sim-pause-btn").addEventListener("click", () => {
+      simPaused = !simPaused;
+      $("showcase-view").classList.toggle("animations-paused", simPaused);
+      $("sim-pause-btn").textContent = simPaused ? "继续动画" : "暂停动画";
+      startStreamTheater(activeSimKey);
+    });
+    $("showcase-view").classList.toggle("animations-paused", simPaused);
+    startStreamTheater("claude");
+
+    $("brand-home-link").addEventListener("click", () => {
+      if (!currentUser) showView("showcase");
+      else activateMainTab(currentUser.role === "admin" ? "admin" : "bills", currentUser.role === "admin" ? "analytics" : undefined);
+    });
+    $("brand-home-link").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("brand-home-link").click(); }
+    });
+    $("go-customer-login-btn").addEventListener("click", () => showView("login", { mode: "login" }));
+    $("cta-showcase-login").addEventListener("click", () => showView("login", { mode: "login" }));
+    $("pg-get-key-btn").addEventListener("click", () => showView("login", { mode: "login" }));
+    $("go-admin-login-btn").addEventListener("click", () => showView("login", { mode: "admin" }));
+    $("cta-showcase-admin").addEventListener("click", () => showView("login", { mode: "admin" }));
+    $("cta-showcase-pricing").addEventListener("click", () => $("public-pricing-panel").scrollIntoView({ behavior: "smooth" }));
+    $("back-showcase-btn").addEventListener("click", () => showView("showcase"));
 
     // ---------------- Copy Button & Clipboard ----------------
     const copyTimers = new WeakMap();
@@ -2473,8 +3592,10 @@
       try { localStorage.setItem("rg_accounts_v1", JSON.stringify(list)); } catch {}
       renderSavedAccounts();
     }
-    function renderSavedAccounts() {
-      const list = loadSavedAccounts();
+    function renderSavedAccounts(filterMode = currentAuthMode) {
+      const all = loadSavedAccounts();
+      const mode = filterMode === "admin" ? "admin" : "customer";
+      const list = all.filter((x) => mode === "admin" ? x.role === "admin" : x.role !== "admin");
       const box = $("saved-accounts-box");
       const wrap = $("saved-accounts-list");
       wrap.replaceChildren();
@@ -2488,11 +3609,17 @@
         avatar.textContent = String(acc.name || "?").slice(0, 1).toUpperCase();
         const useBtn = document.createElement("button");
         useBtn.type = "button"; useBtn.className = "sm";
-        useBtn.textContent = acc.name + (acc.role === "admin" ? " · admin" : "");
+        useBtn.textContent = acc.name + (acc.role === "admin" ? " · 管理员" : "");
         useBtn.addEventListener("click", () => {
-          activateAuthTab("login");
-          $("login-name").value = acc.email || acc.name;
-          $("login-pass").focus();
+          if (acc.role === "admin") {
+            activateAuthTab("admin");
+            $("adm-login-name").value = acc.name;
+            $("adm-login-pass").focus();
+          } else {
+            activateAuthTab("login");
+            $("login-name").value = acc.email || acc.name;
+            $("login-pass").focus();
+          }
         });
         const delBtn = document.createElement("button");
         delBtn.type = "button"; delBtn.className = "sm";
@@ -2504,7 +3631,7 @@
       }
     }
 
-    // ---------------- Notifications (Top-Layer Popover Toast + Status Banner) ----------------
+    // ---------------- Notifications ----------------
     const toastRegion = $("toast-region");
     function notify(msg, kind = "ok") {
       if (!msg) return;
@@ -2630,24 +3757,61 @@
     }
     function microToYuanStr(m) { return (Number(m || 0) / 1000000).toFixed(6); }
 
-    // ---------------- Interactive Landing Playground ----------------
-    function getPlaygroundCode(mode) {
-      const origin = window.location.origin;
-      if (mode === "claude") {
-        return `# 在终端配置 Claude Code 连接本中转网关\nexport ANTHROPIC_BASE_URL="${origin}/anthropic"\nexport ANTHROPIC_API_KEY="sk-your-relay-key"\n\nclaude`;
-      }
-      if (mode === "openai") {
-        return `import OpenAI from "openai";\n\nconst client = new OpenAI({\n  baseURL: "${origin}/v1",\n  apiKey: "sk-your-relay-key",\n});\n\nconst res = await client.chat.completions.create({\n  model: "gpt-4o",\n  messages: [{ role: "user", content: "Hello!" }],\n});`;
-      }
-      if (mode === "python") {
-        return `from openai import OpenAI\n\nclient = OpenAI(\n    base_url="${origin}/v1",\n    api_key="sk-your-relay-key",\n)\n\nresp = client.chat.completions.create(\n    model="claude-sonnet-4-5",\n    messages=[{"role": "user", "content": "你好"}],\n)`;
-      }
-      return `curl -X POST "${origin}/v1/chat/completions" \\\n  -H "Authorization: Bearer sk-your-relay-key" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}]}'`;
+    // ---------------- Interactive Landing Playground (Safe Token Highlighting) ----------------
+    function renderHighlightedCode(codeEl, lines) {
+      codeEl.replaceChildren();
+      lines.forEach((parts, idx) => {
+        for (const [kind, text] of parts) {
+          if (kind === "plain") {
+            codeEl.append(document.createTextNode(text));
+          } else {
+            const sp = document.createElement("span");
+            sp.className = "tok-" + kind;
+            sp.textContent = text;
+            codeEl.append(sp);
+          }
+        }
+        if (idx < lines.length - 1) codeEl.append(document.createTextNode("\n"));
+      });
     }
     function renderPlaygroundCode(mode) {
       const el = $("pg-code");
       if (!el) return;
-      el.textContent = getPlaygroundCode(mode);
+      const origin = window.location.origin;
+      if (mode === "claude") {
+        renderHighlightedCode(el, [
+          [["c", "# 在终端一键接入 Claude Code，自动计费与故障切换"]],
+          [["k", "export "], ["plain", "ANTHROPIC_BASE_URL="], ["s", `"${origin}/anthropic"`]],
+          [["k", "export "], ["plain", "ANTHROPIC_API_KEY="], ["s", `"sk-your-relay-key"`]],
+          [["plain", ""]],
+          [["k", "claude"]],
+        ]);
+      } else if (mode === "openai") {
+        renderHighlightedCode(el, [
+          [["k", "import "], ["plain", "OpenAI "], ["k", "from "], ["s", `"openai"`], ["plain", ";"]],
+          [["k", "const "], ["plain", "client = "], ["k", "new "], ["plain", "OpenAI({"]],
+          [["plain", "  baseURL: "], ["s", `"${origin}/v1"`], ["plain", ","]],
+          [["plain", "  apiKey: "], ["s", `"sk-your-relay-key"`], ["plain", ","]],
+          [["plain", "});"]],
+          [["k", "const "], ["plain", "res = "], ["k", "await "], ["plain", "client.chat.completions.create({ model: "], ["s", `"gpt-4o"`], ["plain", ", messages: [...] });"]],
+        ]);
+      } else if (mode === "python") {
+        renderHighlightedCode(el, [
+          [["k", "from "], ["plain", "openai "], ["k", "import "], ["plain", "OpenAI"]],
+          [["plain", "client = OpenAI("]],
+          [["plain", "    base_url="], ["s", `"${origin}/v1"`], ["plain", ","]],
+          [["plain", "    api_key="], ["s", `"sk-your-relay-key"`], ["plain", ","]],
+          [["plain", ")"]],
+          [["plain", "resp = client.chat.completions.create(model="], ["s", `"claude-sonnet-4-5"`], ["plain", ", messages=[...])"]],
+        ]);
+      } else {
+        renderHighlightedCode(el, [
+          [["k", "curl "], ["plain", "-X POST "], ["s", `"${origin}/v1/chat/completions"`], ["plain", " \\"]],
+          [["plain", "  -H "], ["s", `"Authorization: Bearer sk-your-relay-key"`], ["plain", " \\"]],
+          [["plain", "  -H "], ["s", `"Content-Type: application/json"`], ["plain", " \\"]],
+          [["plain", "  -d "], ["s", `'{"model":"gpt-4o","messages":[{"role":"user","content":"Hello"}]}'`]],
+        ]);
+      }
       document.querySelectorAll(".seg-tab[data-pg]").forEach((b) => {
         b.setAttribute("aria-selected", String(b.dataset.pg === mode));
       });
@@ -2657,32 +3821,32 @@
     });
     renderPlaygroundCode("curl");
 
-    // ---------------- SVG Data Visualizations (Daily Bars + Model Share) ----------------
+    // ---------------- 高级 SVG 可视化：柱状图 + 营收折线曲线 + 悬浮 Tooltip ----------------
     function renderDailyChart(container, daily) {
       container.replaceChildren();
       const rows = (daily || []).slice(-30);
       if (!rows.length) {
         const empty = document.createElement("div");
         empty.className = "muted";
-        empty.style.padding = "2.2rem 0";
+        empty.style.padding = "2.5rem 0";
         empty.style.textAlign = "center";
         empty.textContent = "该统计周期内暂无调用趋势数据";
         container.append(empty);
         return;
       }
 
-      const W = 560, H = 190, padL = 38, padR = 12, padT = 14, padB = 28;
+      const W = 560, H = 200, padL = 36, padR = 14, padT = 16, padB = 28;
       const plotW = W - padL - padR;
       const plotH = H - padT - padB;
       const maxCalls = Math.max(1, ...rows.map((r) => Number(r.total_calls || 0)));
+      const maxCost = Math.max(0.000001, ...rows.map((r) => Number(r.actual_yuan || 0)));
 
       const svg = document.createElementNS(SVG_NS, "svg");
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
       svg.setAttribute("class", "chart-svg");
       svg.setAttribute("role", "img");
-      svg.setAttribute("aria-label", "每日调用数量柱状趋势图");
+      svg.setAttribute("aria-label", "每日调用量与营收复合走势图");
 
-      // Grid lines
       for (let i = 0; i <= 3; i++) {
         const y = padT + (plotH * i) / 3;
         const val = Math.round(maxCalls * (1 - i / 3));
@@ -2702,23 +3866,31 @@
         svg.append(lbl);
       }
 
+      const tooltip = document.createElement("div");
+      tooltip.className = "chart-tooltip hidden";
+      container.append(tooltip);
+
       const step = plotW / rows.length;
-      const barW = Math.max(4, Math.min(22, step * 0.62));
+      const barW = Math.max(5, Math.min(18, step * 0.48));
       const labelStep = Math.max(1, Math.ceil(rows.length / 6));
+      const spendPts = [];
 
       rows.forEach((r, idx) => {
         const ok = Number(r.ok_calls || 0);
         const err = Math.max(0, Number(r.error_calls || (Number(r.total_calls || 0) - ok)));
         const tot = ok + err;
         const x = padL + idx * step + (step - barW) / 2;
+        const cx = x + barW / 2;
         const okH = (ok / maxCalls) * plotH;
         const errH = (err / maxCalls) * plotH;
         const baseY = padT + plotH;
 
+        const costVal = Number(r.actual_yuan || 0);
+        const cy = baseY - (costVal / maxCost) * (plotH * 0.88);
+        spendPts.push([cx, cy]);
+
         const g = document.createElementNS(SVG_NS, "g");
-        const title = document.createElementNS(SVG_NS, "title");
-        title.textContent = `${r.day}\n总调用: ${tot} (成功 ${ok} / 失败 ${err})\n扣费: ¥${r.actual_yuan || "0.000000"}`;
-        g.append(title);
+        g.style.cursor = "pointer";
 
         if (okH > 0) {
           const rect = document.createElementNS(SVG_NS, "rect");
@@ -2726,8 +3898,9 @@
           rect.setAttribute("y", (baseY - okH).toFixed(1));
           rect.setAttribute("width", barW.toFixed(1));
           rect.setAttribute("height", Math.max(2, okH).toFixed(1));
-          rect.setAttribute("rx", "2");
-          rect.setAttribute("fill", "var(--accent)");
+          rect.setAttribute("rx", "3");
+          rect.setAttribute("fill", "var(--emerald)");
+          rect.setAttribute("fill-opacity", "0.86");
           g.append(rect);
         }
         if (errH > 0) {
@@ -2736,15 +3909,31 @@
           rectErr.setAttribute("y", (baseY - okH - errH).toFixed(1));
           rectErr.setAttribute("width", barW.toFixed(1));
           rectErr.setAttribute("height", Math.max(2, errH).toFixed(1));
-          rectErr.setAttribute("rx", "2");
+          rectErr.setAttribute("rx", "3");
           rectErr.setAttribute("fill", "var(--danger)");
+          rectErr.setAttribute("fill-opacity", "0.88");
           g.append(rectErr);
         }
+
+        const hit = document.createElementNS(SVG_NS, "rect");
+        hit.setAttribute("x", (padL + idx * step).toFixed(1));
+        hit.setAttribute("y", padT);
+        hit.setAttribute("width", step.toFixed(1));
+        hit.setAttribute("height", plotH);
+        hit.setAttribute("fill", "transparent");
+        hit.addEventListener("mouseenter", () => {
+          tooltip.textContent = `${r.day}\n调用: ${tot} (成功 ${ok} / 异常 ${err})\n消费: ¥${r.actual_yuan || "0.000000"}`;
+          tooltip.style.left = ((cx / W) * 100).toFixed(1) + "%";
+          tooltip.style.top = ((Math.min(cy, baseY - okH - errH) / H) * 100).toFixed(1) + "%";
+          tooltip.classList.remove("hidden");
+        });
+        hit.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
+        g.append(hit);
         svg.append(g);
 
         if (idx % labelStep === 0 || idx === rows.length - 1) {
           const xl = document.createElementNS(SVG_NS, "text");
-          xl.setAttribute("x", (x + barW / 2).toFixed(1));
+          xl.setAttribute("x", cx.toFixed(1));
           xl.setAttribute("y", H - 8);
           xl.setAttribute("text-anchor", "middle");
           xl.setAttribute("font-size", "10");
@@ -2754,37 +3943,118 @@
         }
       });
 
-      container.append(svg);
+      // 叠加营收走势平滑折线与关键点
+      if (spendPts.length > 1) {
+        const poly = document.createElementNS(SVG_NS, "polyline");
+        poly.setAttribute("fill", "none");
+        poly.setAttribute("stroke", "var(--accent)");
+        poly.setAttribute("stroke-width", "2.1");
+        poly.setAttribute("stroke-linecap", "round");
+        poly.setAttribute("stroke-linejoin", "round");
+        poly.setAttribute("points", spendPts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" "));
+        svg.append(poly);
+        for (const [px, py] of spendPts) {
+          const c = document.createElementNS(SVG_NS, "circle");
+          c.setAttribute("cx", px.toFixed(1));
+          c.setAttribute("cy", py.toFixed(1));
+          c.setAttribute("r", "2.8");
+          c.setAttribute("fill", "var(--surface)");
+          c.setAttribute("stroke", "var(--accent)");
+          c.setAttribute("stroke-width", "1.8");
+          svg.append(c);
+        }
+      }
+
+      container.prepend(svg);
     }
 
+    // ---------------- 高级多色甜甜圈环 + 分模型比例条 ----------------
     function renderModelBreakdown(container, byModel) {
       container.replaceChildren();
       const items = (byModel || []).slice(0, 6);
       if (!items.length) {
         const empty = document.createElement("div");
         empty.className = "muted";
-        empty.style.padding = "2.2rem 0";
+        empty.style.padding = "2.5rem 0";
         empty.style.textAlign = "center";
-        empty.textContent = "暂无模型消费排行";
+        empty.textContent = "暂无模型消费构成数据";
         container.append(empty);
         return;
       }
       const totalMicro = Math.max(1, items.reduce((acc, m) => acc + Number(m.actual_micro || Math.round(Number(m.actual_yuan || 0) * 1e6)), 0));
-      for (const m of items) {
+      const layout = document.createElement("div");
+      layout.className = "donut-layout";
+
+      // SVG Donut Ring
+      const size = 120, r = 44, cx = 60, cy = 60;
+      const circ = 2 * Math.PI * r;
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+      svg.setAttribute("width", "120");
+      svg.setAttribute("height", "120");
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", "模型费用构成环形图");
+
+      const bgCircle = document.createElementNS(SVG_NS, "circle");
+      bgCircle.setAttribute("cx", cx); bgCircle.setAttribute("cy", cy); bgCircle.setAttribute("r", r);
+      bgCircle.setAttribute("fill", "none"); bgCircle.setAttribute("stroke", "var(--bg-subtle)"); bgCircle.setAttribute("stroke-width", "12");
+      svg.append(bgCircle);
+
+      let offset = 0;
+      items.forEach((m, idx) => {
         const micro = Number(m.actual_micro || Math.round(Number(m.actual_yuan || 0) * 1e6));
-        const pct = Math.max(3, Math.round((micro / totalMicro) * 100));
+        const seg = (micro / totalMicro) * circ;
+        const color = detectProvider(m.model).label !== "Model" ? detectProvider(m.model).color : SERIES_COLORS[idx % SERIES_COLORS.length];
+        const ring = document.createElementNS(SVG_NS, "circle");
+        ring.setAttribute("cx", cx); ring.setAttribute("cy", cy); ring.setAttribute("r", r);
+        ring.setAttribute("fill", "none");
+        ring.setAttribute("stroke", color);
+        ring.setAttribute("stroke-width", "12");
+        ring.setAttribute("stroke-dasharray", `${Math.max(2, seg - 2).toFixed(2)} ${circ.toFixed(2)}`);
+        ring.setAttribute("stroke-dashoffset", (-offset).toFixed(2));
+        ring.setAttribute("transform", `rotate(-90 ${cx} ${cy})`);
+        svg.append(ring);
+        offset += seg;
+      });
+
+      const tCount = document.createElementNS(SVG_NS, "text");
+      tCount.setAttribute("x", cx); tCount.setAttribute("y", cy - 2);
+      tCount.setAttribute("text-anchor", "middle"); tCount.setAttribute("font-size", "13"); tCount.setAttribute("font-weight", "700");
+      tCount.setAttribute("fill", "var(--text)");
+      tCount.textContent = "¥" + (totalMicro / 1e6).toFixed(2);
+      const tSub = document.createElementNS(SVG_NS, "text");
+      tSub.setAttribute("x", cx); tSub.setAttribute("y", cy + 13);
+      tSub.setAttribute("text-anchor", "middle"); tSub.setAttribute("font-size", "9.5");
+      tSub.setAttribute("fill", "var(--muted)");
+      tSub.textContent = items.length + " 款模型";
+      svg.append(tCount, tSub);
+
+      const list = document.createElement("div");
+      list.className = "model-bar-list";
+      items.forEach((m, idx) => {
+        const micro = Number(m.actual_micro || Math.round(Number(m.actual_yuan || 0) * 1e6));
+        const pct = Math.max(4, Math.round((micro / totalMicro) * 100));
+        const color = detectProvider(m.model).label !== "Model" ? detectProvider(m.model).color : SERIES_COLORS[idx % SERIES_COLORS.length];
         const row = document.createElement("div"); row.className = "model-bar-row";
         const meta = document.createElement("div"); meta.className = "model-bar-meta";
+        const left = document.createElement("span"); left.className = "row"; left.style.gap = "0.35rem"; left.style.flexWrap = "nowrap"; left.style.minInlineSize = "0";
+        const dot = document.createElement("i"); dot.className = "p-dot"; dot.style.background = color;
         const name = document.createElement("span"); name.className = "mono truncate"; name.textContent = m.model || "-";
+        left.append(dot, name);
         const val = document.createElement("span"); val.className = "mono num muted";
-        val.textContent = `¥${m.actual_yuan || "0.000000"} · ${fmtNum(m.total_calls)} 次`;
-        meta.append(name, val);
+        val.textContent = `¥${m.actual_yuan || "0.000000"}`;
+        meta.append(left, val);
         const track = document.createElement("div"); track.className = "progress-track";
-        const fill = document.createElement("div"); fill.className = "progress-fill"; fill.style.width = pct + "%";
+        const fill = document.createElement("div"); fill.className = "progress-fill";
+        fill.style.width = pct + "%";
+        fill.style.background = color;
         track.append(fill);
         row.append(meta, track);
-        container.append(row);
-      }
+        list.append(row);
+      });
+
+      layout.append(svg, list);
+      container.append(layout);
     }
 
     // ---------------- Docs Renderer ----------------
@@ -2829,10 +4099,10 @@
       try {
         siteConfig = await api("/console/site");
         $("site-brand-title").textContent = siteConfig.site_name || "Relay Gateway";
-        document.title = (siteConfig.site_name || "Relay Gateway") + " · 通用大模型中转控制台";
+        document.title = (siteConfig.site_name || "Relay Gateway") + " · 通用大模型智能中转控制台";
         const noticeBox = $("site-notice-box");
         if (siteConfig.site_notice) {
-          noticeBox.textContent = "系统公告：" + siteConfig.site_notice;
+          noticeBox.textContent = "系统公告 · " + siteConfig.site_notice;
           noticeBox.classList.remove("hidden");
         } else {
           noticeBox.classList.add("hidden");
@@ -2857,102 +4127,200 @@
       } catch {}
     }
 
-    function renderPricingGroups(groups, container, query = "") {
+    function renderPricingGroups(groups, container, query = "", providerFilter = "") {
       container.replaceChildren();
       const q = query.trim().toLowerCase();
+      const pf = providerFilter.trim().toLowerCase();
       if (!groups.length) {
         container.textContent = "暂无公开计费分组。";
         return;
       }
       for (const g of groups) {
-        const models = (g.models || []).filter((m) => !q || String(m.model_id).toLowerCase().includes(q));
-        if (q && !models.length) continue;
-        const box = document.createElement("div");
-        box.className = "subcard";
+        const models = (g.models || []).filter((m) => {
+          const id = String(m.model_id || "").toLowerCase();
+          if (q && !id.includes(q)) return false;
+          if (pf && !id.includes(pf)) return false;
+          return true;
+        });
+        if ((q || pf) && !models.length) continue;
+
+        const card = document.createElement("div");
+        card.className = "pricing-tier-card";
         const topRow = document.createElement("div");
         topRow.className = "row";
         topRow.style.justifyContent = "space-between";
-        topRow.style.marginBottom = "0.55rem";
+        topRow.style.marginBottom = "0.65rem";
         const titleWrap = document.createElement("div");
         titleWrap.className = "row";
         const title = document.createElement("strong");
+        title.style.fontSize = "0.95rem";
         title.textContent = g.name;
-        const ratio = (Number(g.price_ratio_permille || 1000) / 1000).toFixed(2).replace(/\.00$/, "") + "x 倍率";
-        titleWrap.append(title, pill(ratio, "accent"), pill("并发 " + g.concurrency_max), pill(models.length + " 模型"));
+        const mult = Number(g.price_ratio_permille || 1000) / 1000;
+        const multTxt = mult < 1 ? ((mult * 10).toFixed(1).replace(/\.0$/, "") + " 折特惠") : (mult.toFixed(2).replace(/\.00$/, "") + "x 标准");
+        titleWrap.append(title, pill(multTxt, mult < 1 ? "accent" : ""), pill("并发 " + g.concurrency_max, "emerald"), pill(models.length + " 模型"));
         topRow.append(titleWrap);
         if (g.description) {
           const desc = document.createElement("span"); desc.className = "muted"; desc.textContent = g.description;
           topRow.append(desc);
         }
-        box.append(topRow);
+        card.append(topRow);
 
         const wrap = document.createElement("div"); wrap.className = "table-wrapper";
         const tbl = document.createElement("table");
         const thead = document.createElement("thead");
         const htr = document.createElement("tr");
-        htr.append(headerCell("模型 ID"), headerCell("输入价格（元 / 1M Token）"), headerCell("输出价格（元 / 1M Token）"), headerCell("整数微元基准（入 / 出）"));
+        htr.append(headerCell("模型 ID"), headerCell("厂商"), headerCell("输入价格（元 / 1M Token）"), headerCell("输出价格（元 / 1M Token）"), headerCell("整数微元基准（入 / 出）"));
         thead.append(htr);
         const tb = document.createElement("tbody");
         if (!models.length) {
-          tb.append(emptyRow(4, "该分组尚未配置模型价格"));
+          tb.append(emptyRow(5, "该分组尚未配置模型价格"));
         } else {
           for (const m of models) {
+            const pv = detectProvider(m.model_id);
             const tr = document.createElement("tr");
+            const modTh = document.createElement("th");
+            modTh.append(modelBadgeNode(m.model_id));
             tr.append(
-              headerCell(m.model_id, "mono"),
+              modTh,
+              cellEl("厂商", pill(pv.label, pv.cls)),
               cell("输入折后", "¥" + m.effective_input_yuan_per_million, "mono num"),
               cell("输出折后", "¥" + m.effective_output_yuan_per_million, "mono num"),
-              cell("基准微元", fmtNum(m.input_micro_per_million) + " / " + fmtNum(m.output_micro_per_million), "mono num"),
+              cell("基准微元", fmtNum(m.input_micro_per_million) + " / " + fmtNum(m.output_micro_per_million), "mono num muted"),
             );
             tb.append(tr);
           }
         }
-        tbl.append(thead, tb); wrap.append(tbl); box.append(wrap);
-        container.append(box);
+        tbl.append(thead, tb); wrap.append(tbl); card.append(wrap);
+        container.append(card);
       }
-      if (!container.children.length) container.textContent = "未找到匹配的公开模型，请尝试更换关键字。";
+      if (!container.children.length) container.textContent = "未找到匹配的公开模型，请尝试更换关键字或厂商筛选。";
     }
 
     async function loadPublicPricing() {
       try {
         const data = await api("/console/pricing");
         cachedPricingGroups = data.groups || [];
-        renderPricingGroups(cachedPricingGroups, $("pub-pricing-list"), $("pub-pricing-search").value);
+        renderPricingGroups(cachedPricingGroups, $("pub-pricing-list"), $("pub-pricing-search").value, activeProviderFilter);
         if (!$("panel-groups").hidden) {
-          renderPricingGroups(cachedPricingGroups, $("cust-public-pricing"), "");
+          renderPricingGroups(cachedPricingGroups, $("cust-public-pricing"), "", "");
         }
       } catch (e) {
         $("pub-pricing-list").textContent = e.message;
       }
     }
-    $("pub-pricing-search").addEventListener("input", () => renderPricingGroups(cachedPricingGroups, $("pub-pricing-list"), $("pub-pricing-search").value));
+    $("pub-pricing-search").addEventListener("input", () => renderPricingGroups(cachedPricingGroups, $("pub-pricing-list"), $("pub-pricing-search").value, activeProviderFilter));
+    document.querySelectorAll("#pub-provider-filters .filter-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeProviderFilter = btn.dataset.pfilter || "";
+        document.querySelectorAll("#pub-provider-filters .filter-pill").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        renderPricingGroups(cachedPricingGroups, $("pub-pricing-list"), $("pub-pricing-search").value, activeProviderFilter);
+      });
+    });
     $("refresh-public-pricing").addEventListener("click", () => loadPublicPricing());
 
     // ---------------- Accessible Tab Switching ----------------
-    function activateAuthTab(which) {
-      const isReg = which === "register";
-      $("tab-auth-login").setAttribute("aria-selected", String(!isReg));
-      $("tab-auth-reg").setAttribute("aria-selected", String(isReg));
-      if (isReg) {
-        $("auth-panel-login").setAttribute("hidden", "until-found");
-        $("auth-panel-register").removeAttribute("hidden");
+    let currentAdmSub = "analytics";
+
+    function updatePortalAsideCopy(which) {
+      const shell = $("portal-shell");
+      const badge = $("portal-aside-badge");
+      const title = $("portal-aside-title");
+      const desc = $("portal-aside-desc");
+      const list = $("portal-aside-list");
+      if (!shell || !list) return;
+      const isAdmin = which === "admin";
+      shell.dataset.portal = isAdmin ? "admin" : "customer";
+      list.replaceChildren();
+      const bullets = isAdmin
+        ? [
+            ["独立安全认证端点：", "/console/admin/login 仅接受管理员账户与恒定时间精确字节校验"],
+            ["RGB2 二进制定长帧：", "Cookie 会话绑定角色位与签名版本号，篡改单字节即失效"],
+            ["全局统筹治理：", "支持多用户并发与分组调权、上游熔断监控、卡密核销与审计追踪"],
+          ]
+        : [
+            ["分组弹性倍率：", "按授权分组自动享受官方基准与折扣倍率"],
+            ["多账户记录保存：", "支持开发者便捷记录并切换多个常用个人账号"],
+            ["推广返利闭环：", "分享邀请码，受邀人充值自动实时结算分佣"],
+          ];
+      if (isAdmin) {
+        badge.textContent = "管理员独立安全通道";
+        title.textContent = "进入全平台运营治理与安全统筹后台";
+        desc.textContent = "管理员与普通用户采用严格隔离的双轨入口。任何非管理员账号尝试登录本通道将被系统立即拒绝并留存审计记录。";
       } else {
-        $("auth-panel-register").setAttribute("hidden", "until-found");
-        $("auth-panel-login").removeAttribute("hidden");
+        badge.textContent = "个人用户与开发者入口";
+        title.textContent = "进入您的专属多模型 API 控制台";
+        desc.textContent = "登录后可创建跨协议令牌、设置模型/IP 白名单、兑换卡密并实时追踪每百万分之一的微元级账单流水。";
       }
+      for (const [lead, body] of bullets) {
+        const li = document.createElement("li");
+        const st = document.createElement("strong");
+        st.textContent = lead;
+        li.append(st, document.createTextNode(body));
+        list.append(li);
+      }
+    }
+
+    function activateAuthTab(which) {
+      const mode = (which === "register" || which === "admin") ? which : "login";
+      currentAuthMode = mode;
+      $("tab-auth-login").setAttribute("aria-selected", String(mode === "login"));
+      $("tab-auth-reg").setAttribute("aria-selected", String(mode === "register"));
+      $("tab-auth-admin").setAttribute("aria-selected", String(mode === "admin"));
+      const map = { login: "auth-panel-login", register: "auth-panel-register", admin: "auth-panel-admin" };
+      for (const [k, pid] of Object.entries(map)) {
+        const el = $(pid);
+        if (!el) continue;
+        if (k === mode) el.removeAttribute("hidden");
+        else el.setAttribute("hidden", "until-found");
+      }
+      updatePortalAsideCopy(mode);
+      renderSavedAccounts(mode);
     }
     document.querySelectorAll("[data-authtab]").forEach((btn) => {
       btn.addEventListener("click", () => activateAuthTab(btn.dataset.authtab));
     });
 
-    async function activateMainTab(tab) {
-      document.querySelectorAll(".tab[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+    async function activateAdminSubTab(sub) {
+      currentAdmSub = sub || "analytics";
+      document.querySelectorAll(".subtab").forEach((b) => {
+        b.setAttribute("aria-selected", String(b.dataset.admtab === currentAdmSub));
+      });
+      document.querySelectorAll("[data-admjump]").forEach((b) => {
+        b.setAttribute("aria-selected", String(b.dataset.admjump === currentAdmSub));
+      });
+      ["analytics", "users", "groups", "channels", "redemptions", "options", "audit"].forEach((n) => {
+        $("adm-panel-" + n).classList.toggle("hidden", n !== currentAdmSub);
+      });
+      updateMobilePillSelection("admin", currentAdmSub);
+      try {
+        if (currentAdmSub === "analytics") await loadAdminStats();
+        if (currentAdmSub === "users") await loadAdminUsers();
+        if (currentAdmSub === "groups") await loadAdminGroups();
+        if (currentAdmSub === "channels") await loadAdminChannels();
+        if (currentAdmSub === "redemptions") await loadAdminRedemptions();
+        if (currentAdmSub === "options") await loadAdminOptions();
+        if (currentAdmSub === "audit") await loadAdminAudit();
+      } catch (e) { notify(e.message, "err"); }
+    }
+
+    async function activateMainTab(tab, admSub) {
+      document.querySelectorAll(".tab[data-tab]").forEach((b) => {
+        if (tab === "admin" && b.id === "admin-tab-btn") {
+          b.setAttribute("aria-selected", String((admSub || currentAdmSub) === "analytics"));
+        } else {
+          b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+        }
+      });
+      if (tab !== "admin") {
+        document.querySelectorAll("[data-admjump]").forEach((b) => b.setAttribute("aria-selected", "false"));
+      }
       ["bills", "cust-stats", "ledger", "tokens", "groups", "aff", "account", "admin"].forEach((name) => {
         const p = $("panel-" + name);
         if (!p) return;
         if (name === tab) p.removeAttribute("hidden");
         else p.setAttribute("hidden", "until-found");
       });
+      updateMobilePillSelection(tab, admSub || currentAdmSub);
       try {
         if (tab === "bills") await loadBills();
         if (tab === "cust-stats") await loadCustomerStats();
@@ -2961,17 +4329,19 @@
         if (tab === "groups") await loadGroups();
         if (tab === "aff") await loadAff();
         if (tab === "account") loadAccountTab();
-        if (tab === "admin") await loadAdminStats();
+        if (tab === "admin") await activateAdminSubTab(admSub || currentAdmSub);
       } catch (e) { notify(e.message, "err"); }
     }
     document.querySelectorAll(".tab[data-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => activateMainTab(btn.dataset.tab));
+      btn.addEventListener("click", () => activateMainTab(btn.dataset.tab, btn.dataset.admjump));
+    });
+    document.querySelectorAll(".adm-sb-btn[data-admjump]").forEach((btn) => {
+      btn.addEventListener("click", () => activateMainTab("admin", btn.dataset.admjump));
     });
     document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
       btn.addEventListener("click", () => activateMainTab(btn.dataset.jumpTab));
     });
 
-    // Support in-page find revealing hidden="until-found" tabpanels
     document.addEventListener("beforematch", (e) => {
       const target = e.target;
       if (target && target.id && target.id.startsWith("panel-")) {
@@ -2982,28 +4352,14 @@
     });
 
     document.querySelectorAll(".subtab").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const sub = btn.dataset.admtab;
-        document.querySelectorAll(".subtab").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
-        ["analytics", "users", "groups", "channels", "redemptions", "options", "audit"].forEach((n) => {
-          $("adm-panel-" + n).classList.toggle("hidden", n !== sub);
-        });
-        try {
-          if (sub === "analytics") await loadAdminStats();
-          if (sub === "users") await loadAdminUsers();
-          if (sub === "groups") await loadAdminGroups();
-          if (sub === "channels") await loadAdminChannels();
-          if (sub === "redemptions") await loadAdminRedemptions();
-          if (sub === "options") await loadAdminOptions();
-          if (sub === "audit") await loadAdminAudit();
-        } catch (e) { notify(e.message, "err"); }
-      });
+      btn.addEventListener("click", () => activateAdminSubTab(btn.dataset.admtab));
     });
 
     $("nav-public-pricing").addEventListener("click", async () => {
       if (currentUser) {
         await activateMainTab("groups");
       } else {
+        if (currentViewStage !== "showcase") showView("showcase");
         await loadPublicPricing();
         $("public-pricing-panel").scrollIntoView({ behavior: "smooth" });
       }
@@ -3012,6 +4368,7 @@
       if (currentUser) {
         activateMainTab("account");
       } else {
+        if (currentViewStage !== "showcase") showView("showcase");
         $("public-docs-panel").classList.remove("hidden");
         renderQuickStartInto($("pub-docs-container"));
         $("public-docs-panel").scrollIntoView({ behavior: "smooth" });
@@ -3020,29 +4377,27 @@
     $("close-public-docs").addEventListener("click", () => $("public-docs-panel").classList.add("hidden"));
 
     // ---------------- Session & Customer Flows ----------------
-    async function loadMe() {
+    async function loadMe(opts = {}) {
       try {
         currentUser = await api("/console/me");
         saveAccountMeta(currentUser);
-        document.body.classList.add("is-auth");
-        $("login-view").classList.add("hidden");
-        $("app-view").classList.remove("hidden");
-        $("user-bar").classList.remove("hidden");
-        $("user-label").textContent = currentUser.name + " · " + currentUser.role;
         const isAdmin = currentUser.role === "admin";
+        $("user-label").textContent = currentUser.name + (isAdmin ? " · 管理员" : " · 开发者");
+        $("sb-avatar").textContent = String(currentUser.name || "U").slice(0, 1).toUpperCase();
+        $("sb-user-name").textContent = currentUser.name;
+        $("sb-user-role").textContent = isAdmin ? "超级管理员" : "开发者账户";
         $("admin-tab-btn").classList.toggle("hidden", !isAdmin);
         $("sidebar-admin-section").classList.toggle("hidden", !isAdmin);
         $("stat-aff-code").textContent = currentUser.aff_code || "-";
         $("stat-aff-summary").textContent = "已邀 " + (currentUser.invited_count || 0) + " 人 · 返利 ¥" + (currentUser.aff_total_yuan || "0.000000");
-        updateMobileNavVisibility();
-        await Promise.all([loadBalance(), loadBills(), loadMyGroupsForTokenDialog()]);
+        syncMobilePillNav();
+        showView("app");
+        await Promise.all([loadBalance(), loadMyGroupsForTokenDialog()]);
+        await activateMainTab(isAdmin ? "admin" : "bills", isAdmin ? "analytics" : undefined);
       } catch {
         currentUser = null;
-        document.body.classList.remove("is-auth");
-        $("login-view").classList.remove("hidden");
-        $("app-view").classList.add("hidden");
-        $("user-bar").classList.add("hidden");
-        updateMobileNavVisibility();
+        if (opts.forceShowcase || currentViewStage === "app") showView("showcase");
+        else showView(currentViewStage === "login" ? "login" : "showcase", { skipFocus: true });
         renderSavedAccounts();
         await loadPublicPricing();
       }
@@ -3074,6 +4429,14 @@
       return cachedCustomerGroups;
     }
 
+    function protocolPill(proto) {
+      const s = String(proto || "-");
+      if (s.includes("anthropic")) return pill(s, "coral");
+      if (s.includes("openai")) return pill(s, "emerald");
+      if (s.includes("gemini")) return pill(s, "azure");
+      return pill(s, "");
+    }
+
     async function loadBills() {
       const data = await api("/console/bills?limit=50");
       const tb = $("bills-tbody"); tb.replaceChildren();
@@ -3086,8 +4449,8 @@
         const tr = document.createElement("tr");
         tr.append(
           headerCell(it.request_id, "mono"),
-          cellEl("协议", pill(it.protocol || "-", "")),
-          cell("模型", it.model, "mono"),
+          cellEl("协议", protocolPill(it.protocol)),
+          cellEl("模型", modelBadgeNode(it.model)),
           cellEl("状态", pill(it.status, statusPillClass(it.status))),
           cell("Token", fmtNum(it.input_tokens) + " / " + fmtNum(it.output_tokens), "mono num"),
           cell("实扣", "¥" + it.actual_yuan, "mono num"),
@@ -3130,7 +4493,8 @@
       } else {
         for (const m of byMod) {
           const tr = document.createElement("tr");
-          tr.append(headerCell(m.model, "mono"), cell("总调用", fmtNum(m.total_calls), "num"), cell("成功/失败", m.ok_calls + " / " + m.error_calls, "num"), cell("Token", fmtNum(m.input_tokens) + " / " + fmtNum(m.output_tokens), "mono num"), cell("花费", "¥" + m.actual_yuan, "mono num"), cell("首字", (m.avg_first_byte_ms || 0) + " ms", "num"));
+          const th = document.createElement("th"); th.append(modelBadgeNode(m.model));
+          tr.append(th, cell("总调用", fmtNum(m.total_calls), "num"), cell("成功/失败", m.ok_calls + " / " + m.error_calls, "num"), cell("Token", fmtNum(m.input_tokens) + " / " + fmtNum(m.output_tokens), "mono num"), cell("花费", "¥" + m.actual_yuan, "mono num"), cell("首字", (m.avg_first_byte_ms || 0) + " ms", "num"));
           mtb.append(tr);
         }
       }
@@ -3149,7 +4513,7 @@
         const isPos = Number(it.amount_micro || 0) >= 0;
         const amtNode = document.createElement("span");
         amtNode.className = "mono num";
-        amtNode.style.color = isPos ? "var(--ok)" : "var(--text)";
+        amtNode.style.color = isPos ? "var(--emerald)" : "var(--text)";
         amtNode.textContent = (isPos && !String(it.amount_yuan).startsWith("+") ? "+" : "") + "¥" + it.amount_yuan;
         tr.append(
           headerCell(it.ledger_id, "mono"),
@@ -3219,7 +4583,6 @@
           act.append(pill("已吊销", "err"));
         }
 
-        // Quota progress display
         const quotaWrap = document.createElement("div");
         quotaWrap.style.minWidth = "120px";
         const qLabel = document.createElement("div");
@@ -3276,7 +4639,7 @@
           title.textContent = "#" + g.group_id + " " + g.name;
           hdr.append(title);
           if (g.is_primary) hdr.append(pill("主分组", "accent"));
-          hdr.append(pill("倍率 " + g.price_ratio_permille + "‰"), pill("并发 " + g.concurrency_max), pill("max_tokens " + g.default_max_tokens));
+          hdr.append(pill("倍率 " + g.price_ratio_permille + "‰", "emerald"), pill("并发 " + g.concurrency_max), pill("max_tokens " + g.default_max_tokens));
           const sub = document.createElement("div"); sub.className = "mono muted";
           sub.textContent = (g.models || []).map((m) => m.model_id + ": 入 " + fmtNum(m.input_micro_per_million) + " / 出 " + fmtNum(m.output_micro_per_million) + " μ¥/M").join(" · ") || "暂无模型费率";
           d.append(hdr, sub);
@@ -3284,7 +4647,7 @@
         }
       }
       await loadPublicPricing();
-      renderPricingGroups(cachedPricingGroups, $("cust-public-pricing"), "");
+      renderPricingGroups(cachedPricingGroups, $("cust-public-pricing"), "", "");
     }
 
     async function loadAff() {
@@ -3395,7 +4758,8 @@
       if (!(ov.by_model || []).length) mtb.append(emptyRow(6, "暂无模型统计数据"));
       else for (const m of ov.by_model) {
         const tr = document.createElement("tr");
-        tr.append(headerCell(m.model, "mono"), cell("总调用", fmtNum(m.total_calls), "num"), cell("成功/失败", m.ok_calls + "/" + m.error_calls, "num"), cell("Token", fmtNum(m.input_tokens) + "/" + fmtNum(m.output_tokens), "mono num"), cell("消耗", "¥" + m.actual_yuan, "mono num"), cell("首字", (m.avg_first_byte_ms || 0) + " ms", "num"));
+        const th = document.createElement("th"); th.append(modelBadgeNode(m.model));
+        tr.append(th, cell("总调用", fmtNum(m.total_calls), "num"), cell("成功/失败", m.ok_calls + "/" + m.error_calls, "num"), cell("Token", fmtNum(m.input_tokens) + "/" + fmtNum(m.output_tokens), "mono num"), cell("消耗", "¥" + m.actual_yuan, "mono num"), cell("首字", (m.avg_first_byte_ms || 0) + " ms", "num"));
         mtb.append(tr);
       }
       const chtb = $("st-ch-tbody"); chtb.replaceChildren();
@@ -3403,7 +4767,7 @@
       else for (const ch of ov.by_channel) {
         const tr = document.createElement("tr");
         const hTxt = ch.healthy ? "健康" : "熔断";
-        tr.append(headerCell(ch.channel_name), cellEl("协议", pill(ch.protocol)), cellEl("健康", pill(hTxt, statusPillClass(hTxt))), cell("总调用", fmtNum(ch.total_calls), "num"), cell("成功/失败", ch.ok_calls + "/" + ch.error_calls, "num"), cell("Token", fmtNum(ch.input_tokens) + "/" + fmtNum(ch.output_tokens), "mono num"), cell("首字", (ch.avg_first_byte_ms || 0) + " ms", "num"));
+        tr.append(headerCell(ch.channel_name), cellEl("协议", protocolPill(ch.protocol)), cellEl("健康", pill(hTxt, statusPillClass(hTxt))), cell("总调用", fmtNum(ch.total_calls), "num"), cell("成功/失败", ch.ok_calls + "/" + ch.error_calls, "num"), cell("Token", fmtNum(ch.input_tokens) + "/" + fmtNum(ch.output_tokens), "mono num"), cell("首字", (ch.avg_first_byte_ms || 0) + " ms", "num"));
         chtb.append(tr);
       }
     }
@@ -3454,7 +4818,7 @@
           chkTd,
           headerCell(c.customer_id, "mono"),
           cell("用户名", nameLine),
-          cell("所属分组", (c.group_names || []).join(", ") || "-"),
+          cell("所属分组", (c.group_names || []).join(", ") || "-", "wrap-cell"),
           cell("余额", "¥" + c.balance_yuan, "mono num"),
           cell("30日调用/消费", fmtNum(c.calls_30d || 0) + " / ¥" + (c.spend_30d_yuan || "0.000000"), "mono num"),
           cell("令牌数", c.token_count || 0, "num"),
@@ -3638,7 +5002,7 @@
         tr.append(
           headerCell(ch.channel_id, "mono"),
           cell("名称", ch.name),
-          cellEl("协议", pill(ch.protocol)),
+          cellEl("协议", protocolPill(ch.protocol)),
           cell("优先级/权重", (ch.priority || 100) + " / " + (ch.weight || 10), "mono num"),
           cell("映射", mapCount + " 条"),
           cell("Key版本", "v" + ch.key_version, "mono"),
@@ -3724,7 +5088,7 @@
       if (!billRows.length) btb.append(emptyRow(11, "无匹配账单记录"));
       else for (const b of billRows) {
         const tr = document.createElement("tr");
-        tr.append(headerCell(b.request_id, "mono"), cell("客户", b.customer_id, "mono"), cell("分组", b.group_id, "mono"), cellEl("协议", pill(b.protocol || "-")), cell("模型", b.model, "mono"), cellEl("状态", pill(b.status, statusPillClass(b.status))), cell("Token", fmtNum(b.input_tokens) + "/" + fmtNum(b.output_tokens), "mono num"), cell("扣费", "¥" + b.actual_yuan, "mono num"), cell("估算", b.is_estimated ? "是" : "否"), cell("IP", b.client_ip || "-", "mono"), cell("时间", fmtTime(b.created_at)));
+        tr.append(headerCell(b.request_id, "mono"), cell("客户", b.customer_id, "mono"), cell("分组", b.group_id, "mono"), cellEl("协议", protocolPill(b.protocol)), cellEl("模型", modelBadgeNode(b.model)), cellEl("状态", pill(b.status, statusPillClass(b.status))), cell("Token", fmtNum(b.input_tokens) + "/" + fmtNum(b.output_tokens), "mono num"), cell("扣费", "¥" + b.actual_yuan, "mono num"), cell("估算", b.is_estimated ? "是" : "否"), cell("IP", b.client_ip || "-", "mono"), cell("时间", fmtTime(b.created_at)));
         btb.append(tr);
       }
       const atb = $("adm-audit-tbody"); atb.replaceChildren();
@@ -3741,8 +5105,17 @@
     $("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
-        await api("/console/login", { method: "POST", body: JSON.stringify({ name: $("login-name").value.trim(), password: $("login-pass").value }) });
+        await api("/console/login", { method: "POST", body: JSON.stringify({ name: $("login-name").value.trim(), password: $("login-pass").value, portal: "customer" }) });
         $("login-pass").value = "";
+        await loadMe();
+      } catch (err) { notify(err.message, "err"); }
+    });
+
+    $("admin-login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await api("/console/admin/login", { method: "POST", body: JSON.stringify({ name: $("adm-login-name").value.trim(), password: $("adm-login-pass").value }) });
+        $("adm-login-pass").value = "";
         await loadMe();
       } catch (err) { notify(err.message, "err"); }
     });
@@ -3765,7 +5138,10 @@
       } catch (err) { notify(err.message, "err"); }
     });
 
-    $("logout-btn").addEventListener("click", async () => { await api("/console/logout", { method: "POST" }); await loadMe(); });
+    $("logout-btn").addEventListener("click", async () => {
+      await api("/console/logout", { method: "POST" });
+      await loadMe({ forceShowcase: true });
+    });
 
     $("switch-account-btn").addEventListener("click", () => {
       const list = loadSavedAccounts();
@@ -3775,15 +5151,21 @@
       } else {
         for (const acc of list) {
           const btn = document.createElement("button"); btn.type = "button";
-          btn.textContent = acc.name + (currentUser && acc.name === currentUser.name ? "（当前）" : "");
+          btn.textContent = acc.name + (acc.role === "admin" ? " [管理员]" : "") + (currentUser && acc.name === currentUser.name ? "（当前）" : "");
           btn.addEventListener("click", async () => {
             closeTopLayer("switch-dialog");
             if (currentUser && acc.name === currentUser.name) return;
             await api("/console/logout", { method: "POST" });
-            await loadMe();
-            activateAuthTab("login");
-            $("login-name").value = acc.email || acc.name;
-            $("login-pass").focus();
+            currentUser = null;
+            if (acc.role === "admin") {
+              showView("login", { mode: "admin", skipFocus: true });
+              $("adm-login-name").value = acc.name;
+              $("adm-login-pass").focus();
+            } else {
+              showView("login", { mode: "login", skipFocus: true });
+              $("login-name").value = acc.email || acc.name;
+              $("login-pass").focus();
+            }
           });
           box.append(btn);
         }
@@ -3793,8 +5175,8 @@
     $("sw-new-login").addEventListener("click", async () => {
       closeTopLayer("switch-dialog");
       await api("/console/logout", { method: "POST" });
-      await loadMe();
-      activateAuthTab("login");
+      currentUser = null;
+      showView("login", { mode: "login" });
       $("login-name").value = "";
       $("login-name").focus();
     });
@@ -4202,13 +5584,18 @@
       } catch (err) { notify(err.message, "err"); }
     });
 
-    // Prefill ?aff=CODE on initial page load
+    // Route initial view from query string (?aff=CODE or ?portal=admin|login|register)
     (() => {
       const sp = new URLSearchParams(window.location.search);
       const aff = sp.get("aff");
+      const portal = (sp.get("portal") || "").toLowerCase();
       if (aff) {
         $("reg-invite").value = aff.trim();
-        activateAuthTab("register");
+        showView("login", { mode: "register", skipFocus: true });
+      } else if (portal === "admin" || portal === "login" || portal === "register") {
+        showView("login", { mode: portal, skipFocus: true });
+      } else {
+        showView("showcase");
       }
     })();
 

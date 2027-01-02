@@ -98,6 +98,7 @@ func (s *Server) BuildRoutes() []Route {
 			Route{Method: http.MethodGet, Path: "/console/pricing", Auth: "public", Handler: c.PublicPricing},
 			Route{Method: http.MethodPost, Path: "/console/register", Auth: "public", Handler: c.Register},
 			Route{Method: http.MethodPost, Path: "/console/login", Auth: "public", Handler: c.Login},
+			Route{Method: http.MethodPost, Path: "/console/admin/login", Auth: "public", Handler: c.AdminLogin},
 			Route{Method: http.MethodPost, Path: "/console/logout", Auth: "public", Handler: c.Logout},
 
 			// Customer console (strictly scoped to session customer_id)

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/monikalnbo/relay-gateway/internal/application/ports"
+	"github.com/monikalnbo/relay-gateway/internal/domain/customer"
 	"github.com/monikalnbo/relay-gateway/internal/domain/requestid"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -298,8 +299,26 @@ func (h *BcryptHasher) Compare(hash, password string) error {
 }
 
 // ---------------------------------------------------------------------------
-// SessionSigner (HMAC-SHA256 stateless cookie bound to token_version for C1)
+// SessionSigner (binary byte-packed frame + HMAC-SHA256 bound to token_version for C1)
+// Frame layout (66 bytes total -> 88 base64url chars, zero JSON):
+//   [0..3]   magic "RGB2"
+//   [4]      frame version (2)
+//   [5..12]  big-endian uint64 CustomerID
+//   [13]     role byte ('C' customer | 'A' admin)
+//   [14..17] big-endian uint32 TokenVersion
+//   [18..25] big-endian int64 ExpiresAt (unix seconds)
+//   [26..33] 8-byte cryptographic random nonce
+//   [34..65] 32-byte HMAC-SHA256(secret, "rg-session-v2|" || body[0..33])
 // ---------------------------------------------------------------------------
+
+const (
+	sessionFrameVersion byte = 2
+	sessionBodyLen           = 34
+	sessionMacLen            = 32
+	sessionFrameLen          = sessionBodyLen + sessionMacLen
+	sessionRoleCustomer byte = 'C'
+	sessionRoleAdmin    byte = 'A'
+)
 
 type SessionSigner struct {
 	secret []byte
@@ -312,44 +331,78 @@ func NewSessionSigner(secret []byte) *SessionSigner {
 }
 
 func (s *SessionSigner) Sign(claims ports.SessionClaims) (string, error) {
-	payload, err := json.Marshal(claims)
-	if err != nil {
+	if claims.CustomerID <= 0 || claims.TokenVersion < 0 || claims.TokenVersion > 0x7fffffff {
+		return "", errors.New("invalid session claims")
+	}
+	var roleByte byte
+	switch claims.Role {
+	case customer.RoleAdmin:
+		roleByte = sessionRoleAdmin
+	case customer.RoleCustomer:
+		roleByte = sessionRoleCustomer
+	default:
+		return "", errors.New("invalid session role")
+	}
+
+	var frame [sessionFrameLen]byte
+	frame[0], frame[1], frame[2], frame[3] = 'R', 'G', 'B', '2'
+	frame[4] = sessionFrameVersion
+	binary.BigEndian.PutUint64(frame[5:13], uint64(claims.CustomerID))
+	frame[13] = roleByte
+	binary.BigEndian.PutUint32(frame[14:18], uint32(claims.TokenVersion))
+	binary.BigEndian.PutUint64(frame[18:26], uint64(claims.ExpiresAt))
+	if _, err := rand.Read(frame[26:34]); err != nil {
 		return "", err
 	}
-	p64 := base64.RawURLEncoding.EncodeToString(payload)
-	sig := s.mac([]byte(p64))
-	return p64 + "." + base64.RawURLEncoding.EncodeToString(sig), nil
+	copy(frame[sessionBodyLen:], s.mac(frame[:sessionBodyLen]))
+	return base64.RawURLEncoding.EncodeToString(frame[:]), nil
 }
 
 func (s *SessionSigner) Verify(token string) (ports.SessionClaims, error) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 2 {
+	if len(token) != 88 {
 		return ports.SessionClaims{}, errors.New("invalid session token")
 	}
-	gotSig, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return ports.SessionClaims{}, errors.New("invalid session signature")
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil || len(raw) != sessionFrameLen {
+		return ports.SessionClaims{}, errors.New("invalid session token")
 	}
-	wantSig := s.mac([]byte(parts[0]))
-	if !hmac.Equal(gotSig, wantSig) {
+	if raw[0] != 'R' || raw[1] != 'G' || raw[2] != 'B' || raw[3] != '2' || raw[4] != sessionFrameVersion {
+		return ports.SessionClaims{}, errors.New("invalid session frame")
+	}
+	wantSig := s.mac(raw[:sessionBodyLen])
+	if !hmac.Equal(raw[sessionBodyLen:], wantSig) {
 		return ports.SessionClaims{}, errors.New("session signature mismatch")
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
-	if err != nil {
-		return ports.SessionClaims{}, errors.New("invalid session payload")
+
+	cid := int64(binary.BigEndian.Uint64(raw[5:13]))
+	if cid <= 0 {
+		return ports.SessionClaims{}, errors.New("invalid session customer")
 	}
-	var c ports.SessionClaims
-	if err := json.Unmarshal(payload, &c); err != nil {
-		return ports.SessionClaims{}, errors.New("invalid session claims")
+	var role customer.Role
+	switch raw[13] {
+	case sessionRoleAdmin:
+		role = customer.RoleAdmin
+	case sessionRoleCustomer:
+		role = customer.RoleCustomer
+	default:
+		return ports.SessionClaims{}, errors.New("invalid session role")
 	}
-	if time.Now().UTC().Unix() > c.ExpiresAt {
+	ver := int(binary.BigEndian.Uint32(raw[14:18]))
+	exp := int64(binary.BigEndian.Uint64(raw[18:26]))
+	if time.Now().UTC().Unix() > exp {
 		return ports.SessionClaims{}, errors.New("session expired")
 	}
-	return c, nil
+	return ports.SessionClaims{
+		CustomerID:   cid,
+		Role:         role,
+		TokenVersion: ver,
+		ExpiresAt:    exp,
+	}, nil
 }
 
 func (s *SessionSigner) mac(data []byte) []byte {
 	m := hmac.New(sha256.New, s.secret)
+	m.Write([]byte("rg-session-v2|"))
 	m.Write(data)
 	return m.Sum(nil)
 }
