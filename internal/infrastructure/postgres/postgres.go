@@ -2,7 +2,10 @@ package postgres
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -73,6 +76,10 @@ func nullableIP(raw string) sql.NullString {
 // ---------------------------------------------------------------------------
 
 func (s *Store) AppendConsumption(ctx context.Context, id requestid.ID, customerID int64, cost money.MicroYuan, isEstimated bool, note string) (money.MicroYuan, error) {
+	return s.AppendConsumptionForToken(ctx, id, customerID, 0, cost, isEstimated, note)
+}
+
+func (s *Store) AppendConsumptionForToken(ctx context.Context, id requestid.ID, customerID, tokenID int64, cost money.MicroYuan, isEstimated bool, note string) (money.MicroYuan, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -104,6 +111,15 @@ func (s *Store) AppendConsumption(ctx context.Context, id requestid.ID, customer
 	).Scan(&balAfter)
 	if err != nil {
 		return 0, err
+	}
+
+	if tokenID > 0 {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE tokens SET used_micro = used_micro + $1, last_used_at = now() WHERE token_id = $2`,
+			cost.Int64(), tokenID,
+		); err != nil {
+			return 0, err
+		}
 	}
 
 	_, err = tx.ExecContext(ctx,
@@ -485,7 +501,7 @@ func (ss *StatsStore) GetOverview(ctx context.Context, f ports.StatsFilter, incl
 	_ = ss.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(amount_micro), 0)
 		 FROM ledger
-		 WHERE kind = 'recharge' AND created_at >= $1 AND created_at <= $2
+		 WHERE kind IN ('recharge', 'redemption') AND created_at >= $1 AND created_at <= $2
 		   AND ($3 = 0 OR customer_id = $3)`,
 		f.From, f.To, f.CustomerID,
 	).Scan(&rcSum)
@@ -825,18 +841,31 @@ func (s *Store) GetByName(ctx context.Context, name string) (customer.Customer, 
 	return s.getCustomer(ctx, `WHERE c.name = $1`, name)
 }
 
+func (s *Store) GetByLogin(ctx context.Context, identifier string) (customer.Customer, error) {
+	return s.getCustomer(ctx, `WHERE c.name = $1 OR (c.email <> '' AND LOWER(c.email) = LOWER($1))`, strings.TrimSpace(identifier))
+}
+
+func (s *Store) GetByAffCode(ctx context.Context, code string) (customer.Customer, error) {
+	return s.getCustomer(ctx, `WHERE c.aff_code = $1`, strings.TrimSpace(code))
+}
+
 func (s *Store) getCustomer(ctx context.Context, where string, arg any) (customer.Customer, error) {
 	var c customer.Customer
 	var role, status string
-	var bal int64
-	var gid sql.NullInt64
+	var bal, affTot int64
+	var gid, invID sql.NullInt64
+	var affCode sql.NullString
 	var gids pq.Int64Array
 	err := s.db.QueryRowContext(ctx,
-		`SELECT c.customer_id, c.name, c.password_hash, c.role, c.balance_micro, c.group_id, c.note, c.status, c.token_version, c.sync_dirty, c.created_at, c.updated_at,
+		`SELECT c.customer_id, c.name, c.email, c.password_hash, c.role, c.balance_micro, c.group_id, c.note, c.status,
+		        c.token_version, c.sync_dirty, c.aff_code, c.inviter_id, c.aff_total_micro, c.invited_count,
+		        c.created_at, c.updated_at,
 		        COALESCE((SELECT ARRAY_AGG(cg.group_id ORDER BY cg.is_primary DESC, cg.group_id) FROM customer_groups cg WHERE cg.customer_id = c.customer_id), '{}')
 		 FROM customers c `+where,
 		arg,
-	).Scan(&c.ID, &c.Name, &c.PasswordHash, &role, &bal, &gid, &c.Note, &status, &c.TokenVersion, &c.SyncDirty, &c.CreatedAt, &c.UpdatedAt, &gids)
+	).Scan(&c.ID, &c.Name, &c.Email, &c.PasswordHash, &role, &bal, &gid, &c.Note, &status,
+		&c.TokenVersion, &c.SyncDirty, &affCode, &invID, &affTot, &c.InvitedCount,
+		&c.CreatedAt, &c.UpdatedAt, &gids)
 	if errors.Is(err, sql.ErrNoRows) {
 		return customer.Customer{}, shared.ErrNotFound
 	}
@@ -846,12 +875,24 @@ func (s *Store) getCustomer(ctx context.Context, where string, arg any) (custome
 	c.Role = customer.Role(role)
 	c.Status = customer.Status(status)
 	c.Balance = money.MicroYuan(bal)
+	c.AffCode = affCode.String
+	c.AffTotal = money.MicroYuan(affTot)
+	if invID.Valid {
+		v := invID.Int64
+		c.InviterID = &v
+	}
 	c.GroupID = gid.Int64
 	c.GroupIDs = []int64(gids)
 	if c.GroupID > 0 && len(c.GroupIDs) == 0 {
 		c.GroupIDs = []int64{c.GroupID}
 	}
 	return c, nil
+}
+
+func generateAffCode() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	return strings.ToUpper(hex.EncodeToString(b[:]))
 }
 
 func (s *Store) Create(ctx context.Context, c customer.Customer, initialGift money.MicroYuan) (customer.Customer, error) {
@@ -861,18 +902,31 @@ func (s *Store) Create(ctx context.Context, c customer.Customer, initialGift mon
 	}
 	defer tx.Rollback()
 
+	if strings.TrimSpace(c.AffCode) == "" {
+		c.AffCode = generateAffCode()
+	}
+	c.Email = strings.ToLower(strings.TrimSpace(c.Email))
+
 	var gid sql.NullInt64
 	if c.GroupID > 0 {
 		gid = sql.NullInt64{Int64: c.GroupID, Valid: true}
 	}
+	var inv sql.NullInt64
+	if c.InviterID != nil && *c.InviterID > 0 {
+		inv = sql.NullInt64{Int64: *c.InviterID, Valid: true}
+	}
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO customers(name, password_hash, role, balance_micro, group_id, note, status, token_version, sync_dirty)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE)
+		`INSERT INTO customers(name, email, password_hash, role, balance_micro, group_id, note, status, token_version, sync_dirty, aff_code, inviter_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, FALSE, $10, $11)
 		 RETURNING customer_id, created_at, updated_at`,
-		c.Name, c.PasswordHash, string(c.Role), initialGift.Int64(), gid, c.Note, string(c.Status), c.TokenVersion,
+		c.Name, c.Email, c.PasswordHash, string(c.Role), initialGift.Int64(), gid, c.Note, string(c.Status), c.TokenVersion, c.AffCode, inv,
 	).Scan(&c.ID, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
+			var pqErr *pq.Error
+			if errors.As(err, &pqErr) && strings.Contains(pqErr.Constraint, "email") {
+				return customer.Customer{}, shared.NewSafeError(shared.ErrConflict, "邮箱已被注册")
+			}
 			return customer.Customer{}, shared.NewSafeError(shared.ErrConflict, "用户名已存在")
 		}
 		return customer.Customer{}, err
@@ -888,6 +942,12 @@ func (s *Store) Create(ctx context.Context, c customer.Customer, initialGift mon
 			return customer.Customer{}, err
 		}
 	}
+	if inv.Valid {
+		_, _ = tx.ExecContext(ctx,
+			`UPDATE customers SET invited_count = invited_count + 1, updated_at = now() WHERE customer_id = $1`,
+			inv.Int64,
+		)
+	}
 	if err := tx.Commit(); err != nil {
 		return customer.Customer{}, err
 	}
@@ -896,26 +956,58 @@ func (s *Store) Create(ctx context.Context, c customer.Customer, initialGift mon
 
 func (s *Store) List(ctx context.Context) ([]customer.Customer, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT c.customer_id, c.name, c.password_hash, c.role, c.balance_micro, c.group_id, c.note, c.status, c.token_version, c.sync_dirty, c.created_at, c.updated_at,
+		`SELECT c.customer_id, c.name, c.email, c.password_hash, c.role, c.balance_micro, c.group_id, c.note, c.status,
+		        c.token_version, c.sync_dirty, c.aff_code, c.inviter_id, c.aff_total_micro, c.invited_count,
+		        c.created_at, c.updated_at,
 		        COALESCE((SELECT ARRAY_AGG(cg.group_id ORDER BY cg.is_primary DESC, cg.group_id) FROM customer_groups cg WHERE cg.customer_id = c.customer_id), '{}')
 		 FROM customers c ORDER BY c.customer_id ASC`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	return s.scanCustomers(rows)
+}
+
+func (s *Store) ListInvited(ctx context.Context, inviterID int64, limit int) ([]customer.Customer, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT c.customer_id, c.name, c.email, c.password_hash, c.role, c.balance_micro, c.group_id, c.note, c.status,
+		        c.token_version, c.sync_dirty, c.aff_code, c.inviter_id, c.aff_total_micro, c.invited_count,
+		        c.created_at, c.updated_at,
+		        COALESCE((SELECT ARRAY_AGG(cg.group_id ORDER BY cg.is_primary DESC, cg.group_id) FROM customer_groups cg WHERE cg.customer_id = c.customer_id), '{}')
+		 FROM customers c WHERE c.inviter_id = $1 ORDER BY c.customer_id DESC LIMIT $2`, inviterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return s.scanCustomers(rows)
+}
+
+func (s *Store) scanCustomers(rows *sql.Rows) ([]customer.Customer, error) {
 	var out []customer.Customer
 	for rows.Next() {
 		var c customer.Customer
 		var role, status string
-		var bal int64
-		var gid sql.NullInt64
+		var bal, affTot int64
+		var gid, invID sql.NullInt64
+		var affCode sql.NullString
 		var gids pq.Int64Array
-		if err := rows.Scan(&c.ID, &c.Name, &c.PasswordHash, &role, &bal, &gid, &c.Note, &status, &c.TokenVersion, &c.SyncDirty, &c.CreatedAt, &c.UpdatedAt, &gids); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Email, &c.PasswordHash, &role, &bal, &gid, &c.Note, &status,
+			&c.TokenVersion, &c.SyncDirty, &affCode, &invID, &affTot, &c.InvitedCount,
+			&c.CreatedAt, &c.UpdatedAt, &gids); err != nil {
 			return nil, err
 		}
 		c.Role = customer.Role(role)
 		c.Status = customer.Status(status)
 		c.Balance = money.MicroYuan(bal)
+		c.AffCode = affCode.String
+		c.AffTotal = money.MicroYuan(affTot)
+		if invID.Valid {
+			v := invID.Int64
+			c.InviterID = &v
+		}
 		c.GroupID = gid.Int64
 		c.GroupIDs = []int64(gids)
 		if c.GroupID > 0 && len(c.GroupIDs) == 0 {
@@ -970,6 +1062,84 @@ func (s *Store) UpdateNote(ctx context.Context, id int64, note string) error {
 		return shared.ErrNotFound
 	}
 	return nil
+}
+
+func (s *Store) UpdateProfile(ctx context.Context, id int64, note, email string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE customers SET note = $1, email = $2, updated_at = now() WHERE customer_id = $3`, note, email, id)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return shared.NewSafeError(shared.ErrConflict, "邮箱已被其他账号占用")
+		}
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return shared.ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) GrantAffReward(ctx context.Context, inviterID int64, amount money.MicroYuan, note string, fromCustomerID int64) (money.MicroYuan, error) {
+	if amount <= 0 {
+		return 0, nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var curBal int64
+	var curStatus string
+	err = tx.QueryRowContext(ctx,
+		`SELECT balance_micro, status FROM customers WHERE customer_id = $1 FOR UPDATE`, inviterID,
+	).Scan(&curBal, &curStatus)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, shared.ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	nextBal := curBal + amount.Int64()
+	nextStatus := curStatus
+	if curStatus != string(customer.StatusFrozen) && nextBal >= 0 {
+		nextStatus = string(customer.StatusActive)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE customers SET balance_micro = $1, status = $2, aff_total_micro = aff_total_micro + $3, updated_at = now() WHERE customer_id = $4`,
+		nextBal, nextStatus, amount.Int64(), inviterID,
+	); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO ledger(customer_id, kind, amount_micro, balance_after_micro, is_estimated, note, operator_id)
+		 VALUES ($1, 'aff_reward', $2, $3, FALSE, $4, $5)`,
+		inviterID, amount.Int64(), nextBal, note, fromCustomerID,
+	); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return money.MicroYuan(nextBal), nil
+}
+
+func (s *Store) CountRegisterGiftsByIPSince(ctx context.Context, ip string, since time.Time) (int, error) {
+	ipAddr := nullableIP(ip)
+	if !ipAddr.Valid {
+		return 0, nil
+	}
+	var cnt int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM audit_logs
+		 WHERE action = 'customer.register'
+		   AND client_ip = $1::inet
+		   AND created_at >= $2
+		   AND COALESCE((detail_json->>'gift_micro')::bigint, 0) > 0`,
+		ipAddr.String, since,
+	).Scan(&cnt)
+	return cnt, err
 }
 
 func (s *Store) UpdateGroup(ctx context.Context, id int64, groupID int64) error {
@@ -1119,17 +1289,34 @@ func (ts *TokenStore) GetByID(ctx context.Context, id int64) (token.Token, error
 
 func (ts *TokenStore) getOne(ctx context.Context, where string, arg any) (token.Token, error) {
 	var t token.Token
-	var revAt, lastAt sql.NullTime
+	var revAt, lastAt, expAt sql.NullTime
+	var usedMicro int64
+	var modelsB, ipsB []byte
 	err := ts.db.QueryRowContext(ctx,
-		`SELECT token_id, customer_id, name, prefix, hash, concurrency_max, arrears_limit_micro, revoked, revoked_at, last_used_at, created_at
+		`SELECT token_id, customer_id, name, prefix, hash, enabled, concurrency_max, arrears_limit_micro,
+		        quota_limit_micro, used_micro, expired_at, models_json, allow_ips_json,
+		        revoked, revoked_at, last_used_at, created_at
 		 FROM tokens `+where,
 		arg,
-	).Scan(&t.ID, &t.CustomerID, &t.Name, &t.Prefix, &t.Hash, &t.ConcurrencyMax, &t.ArrearsLimitMicro, &t.Revoked, &revAt, &lastAt, &t.CreatedAt)
+	).Scan(&t.ID, &t.CustomerID, &t.Name, &t.Prefix, &t.Hash, &t.Enabled, &t.ConcurrencyMax, &t.ArrearsLimitMicro,
+		&t.QuotaLimitMicro, &usedMicro, &expAt, &modelsB, &ipsB,
+		&t.Revoked, &revAt, &lastAt, &t.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return token.Token{}, shared.ErrNotFound
 	}
 	if err != nil {
 		return token.Token{}, err
+	}
+	t.UsedMicro = money.MicroYuan(usedMicro)
+	if expAt.Valid {
+		v := expAt.Time
+		t.ExpiredAt = &v
+	}
+	if len(modelsB) > 0 {
+		_ = json.Unmarshal(modelsB, &t.Models)
+	}
+	if len(ipsB) > 0 {
+		_ = json.Unmarshal(ipsB, &t.AllowIPs)
 	}
 	if revAt.Valid {
 		v := revAt.Time
@@ -1166,7 +1353,9 @@ func (ts *TokenStore) loadGroupIDs(ctx context.Context, tokenID int64) ([]int64,
 
 func (ts *TokenStore) ListByCustomer(ctx context.Context, customerID int64) ([]token.Token, error) {
 	rows, err := ts.db.QueryContext(ctx,
-		`SELECT token_id, customer_id, name, prefix, hash, concurrency_max, arrears_limit_micro, revoked, revoked_at, last_used_at, created_at
+		`SELECT token_id, customer_id, name, prefix, hash, enabled, concurrency_max, arrears_limit_micro,
+		        quota_limit_micro, used_micro, expired_at, models_json, allow_ips_json,
+		        revoked, revoked_at, last_used_at, created_at
 		 FROM tokens WHERE customer_id = $1 ORDER BY token_id DESC`, customerID)
 	if err != nil {
 		return nil, err
@@ -1175,9 +1364,24 @@ func (ts *TokenStore) ListByCustomer(ctx context.Context, customerID int64) ([]t
 	var out []token.Token
 	for rows.Next() {
 		var t token.Token
-		var revAt, lastAt sql.NullTime
-		if err := rows.Scan(&t.ID, &t.CustomerID, &t.Name, &t.Prefix, &t.Hash, &t.ConcurrencyMax, &t.ArrearsLimitMicro, &t.Revoked, &revAt, &lastAt, &t.CreatedAt); err != nil {
+		var revAt, lastAt, expAt sql.NullTime
+		var usedMicro int64
+		var modelsB, ipsB []byte
+		if err := rows.Scan(&t.ID, &t.CustomerID, &t.Name, &t.Prefix, &t.Hash, &t.Enabled, &t.ConcurrencyMax, &t.ArrearsLimitMicro,
+			&t.QuotaLimitMicro, &usedMicro, &expAt, &modelsB, &ipsB,
+			&t.Revoked, &revAt, &lastAt, &t.CreatedAt); err != nil {
 			return nil, err
+		}
+		t.UsedMicro = money.MicroYuan(usedMicro)
+		if expAt.Valid {
+			v := expAt.Time
+			t.ExpiredAt = &v
+		}
+		if len(modelsB) > 0 {
+			_ = json.Unmarshal(modelsB, &t.Models)
+		}
+		if len(ipsB) > 0 {
+			_ = json.Unmarshal(ipsB, &t.AllowIPs)
 		}
 		if revAt.Valid {
 			v := revAt.Time
@@ -1202,17 +1406,32 @@ func (ts *TokenStore) ListByCustomer(ctx context.Context, customerID int64) ([]t
 	return out, nil
 }
 
+func marshalStringSliceJSON(s []string) string {
+	if len(s) == 0 {
+		return "[]"
+	}
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
 func (ts *TokenStore) Create(ctx context.Context, t token.Token) (token.Token, error) {
 	tx, err := ts.db.BeginTx(ctx, nil)
 	if err != nil {
 		return token.Token{}, err
 	}
 	defer tx.Rollback()
+	if !t.Enabled {
+		// 默认新建令牌启用（除非显式禁用）
+	}
+	var exp sql.NullTime
+	if t.ExpiredAt != nil {
+		exp = sql.NullTime{Time: *t.ExpiredAt, Valid: true}
+	}
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO tokens(customer_id, name, prefix, hash, concurrency_max, arrears_limit_micro, revoked)
-		 VALUES ($1, $2, $3, $4, $5, $6, FALSE)
+		`INSERT INTO tokens(customer_id, name, prefix, hash, enabled, concurrency_max, arrears_limit_micro, quota_limit_micro, expired_at, models_json, allow_ips_json, revoked)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, FALSE)
 		 RETURNING token_id, created_at`,
-		t.CustomerID, t.Name, t.Prefix, t.Hash, t.ConcurrencyMax, t.ArrearsLimitMicro,
+		t.CustomerID, t.Name, t.Prefix, t.Hash, t.Enabled, t.ConcurrencyMax, t.ArrearsLimitMicro, t.QuotaLimitMicro, exp, marshalStringSliceJSON(t.Models), marshalStringSliceJSON(t.AllowIPs),
 	).Scan(&t.ID, &t.CreatedAt)
 	if err != nil {
 		return token.Token{}, err
@@ -1234,9 +1453,17 @@ func (ts *TokenStore) Update(ctx context.Context, t token.Token) error {
 		return err
 	}
 	defer tx.Rollback()
+	var exp sql.NullTime
+	if t.ExpiredAt != nil {
+		exp = sql.NullTime{Time: *t.ExpiredAt, Valid: true}
+	}
 	res, err := tx.ExecContext(ctx,
-		`UPDATE tokens SET name = $1, concurrency_max = $2, arrears_limit_micro = $3 WHERE token_id = $4`,
-		t.Name, t.ConcurrencyMax, t.ArrearsLimitMicro, t.ID)
+		`UPDATE tokens
+		 SET name = $1, enabled = $2, concurrency_max = $3, arrears_limit_micro = $4,
+		     quota_limit_micro = $5, expired_at = $6, models_json = $7, allow_ips_json = $8
+		 WHERE token_id = $9`,
+		t.Name, t.Enabled, t.ConcurrencyMax, t.ArrearsLimitMicro,
+		t.QuotaLimitMicro, exp, marshalStringSliceJSON(t.Models), marshalStringSliceJSON(t.AllowIPs), t.ID)
 	if err != nil {
 		return err
 	}
@@ -1283,9 +1510,9 @@ func (s *Store) Groups() *GroupStore { return &GroupStore{db: s.db} }
 func (gs *GroupStore) GetByID(ctx context.Context, id int64) (group.Group, error) {
 	var g group.Group
 	err := gs.db.QueryRowContext(ctx,
-		`SELECT group_id, name, description, price_ratio_permille, concurrency_max, arrears_limit_micro, default_max_tokens, created_at, updated_at
+		`SELECT group_id, name, description, is_public, price_ratio_permille, concurrency_max, arrears_limit_micro, default_max_tokens, created_at, updated_at
 		 FROM groups WHERE group_id = $1`, id).
-		Scan(&g.ID, &g.Name, &g.Description, &g.PriceRatioPermille, &g.ConcurrencyMax, &g.ArrearsLimitMicro, &g.DefaultMaxTokens, &g.CreatedAt, &g.UpdatedAt)
+		Scan(&g.ID, &g.Name, &g.Description, &g.IsPublic, &g.PriceRatioPermille, &g.ConcurrencyMax, &g.ArrearsLimitMicro, &g.DefaultMaxTokens, &g.CreatedAt, &g.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return group.Group{}, shared.ErrNotFound
 	}
@@ -1300,7 +1527,7 @@ func (gs *GroupStore) GetByID(ctx context.Context, id int64) (group.Group, error
 
 func (gs *GroupStore) List(ctx context.Context) ([]group.Group, error) {
 	rows, err := gs.db.QueryContext(ctx,
-		`SELECT group_id, name, description, price_ratio_permille, concurrency_max, arrears_limit_micro, default_max_tokens, created_at, updated_at
+		`SELECT group_id, name, description, is_public, price_ratio_permille, concurrency_max, arrears_limit_micro, default_max_tokens, created_at, updated_at
 		 FROM groups ORDER BY group_id ASC`)
 	if err != nil {
 		return nil, err
@@ -1314,7 +1541,7 @@ func (gs *GroupStore) ListByIDs(ctx context.Context, ids []int64) ([]group.Group
 		return nil, nil
 	}
 	rows, err := gs.db.QueryContext(ctx,
-		`SELECT group_id, name, description, price_ratio_permille, concurrency_max, arrears_limit_micro, default_max_tokens, created_at, updated_at
+		`SELECT group_id, name, description, is_public, price_ratio_permille, concurrency_max, arrears_limit_micro, default_max_tokens, created_at, updated_at
 		 FROM groups WHERE group_id = ANY($1) ORDER BY group_id ASC`, pq.Array(ids))
 	if err != nil {
 		return nil, err
@@ -1327,7 +1554,7 @@ func (gs *GroupStore) scanMany(ctx context.Context, rows *sql.Rows) ([]group.Gro
 	var out []group.Group
 	for rows.Next() {
 		var g group.Group
-		if err := rows.Scan(&g.ID, &g.Name, &g.Description, &g.PriceRatioPermille, &g.ConcurrencyMax, &g.ArrearsLimitMicro, &g.DefaultMaxTokens, &g.CreatedAt, &g.UpdatedAt); err != nil {
+		if err := rows.Scan(&g.ID, &g.Name, &g.Description, &g.IsPublic, &g.PriceRatioPermille, &g.ConcurrencyMax, &g.ArrearsLimitMicro, &g.DefaultMaxTokens, &g.CreatedAt, &g.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, g)
@@ -1378,10 +1605,10 @@ func (gs *GroupStore) hydrate(ctx context.Context, g *group.Group) error {
 
 func (gs *GroupStore) Create(ctx context.Context, g group.Group) (group.Group, error) {
 	err := gs.db.QueryRowContext(ctx,
-		`INSERT INTO groups(name, description, price_ratio_permille, concurrency_max, arrears_limit_micro, default_max_tokens)
-		 VALUES ($1, $2, $3, $4, $5, $6)
+		`INSERT INTO groups(name, description, is_public, price_ratio_permille, concurrency_max, arrears_limit_micro, default_max_tokens)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)
 		 RETURNING group_id, created_at, updated_at`,
-		g.Name, g.Description, g.PriceRatioPermille, g.ConcurrencyMax, g.ArrearsLimitMicro, g.DefaultMaxTokens,
+		g.Name, g.Description, g.IsPublic, g.PriceRatioPermille, g.ConcurrencyMax, g.ArrearsLimitMicro, g.DefaultMaxTokens,
 	).Scan(&g.ID, &g.CreatedAt, &g.UpdatedAt)
 	if isUniqueViolation(err) {
 		return group.Group{}, shared.NewSafeError(shared.ErrConflict, "分组名已存在")
@@ -1391,9 +1618,9 @@ func (gs *GroupStore) Create(ctx context.Context, g group.Group) (group.Group, e
 
 func (gs *GroupStore) Update(ctx context.Context, g group.Group) error {
 	res, err := gs.db.ExecContext(ctx,
-		`UPDATE groups SET name = COALESCE(NULLIF($1,''), name), description = $2, price_ratio_permille = $3, concurrency_max = $4, arrears_limit_micro = $5, default_max_tokens = $6, updated_at = now()
-		 WHERE group_id = $7`,
-		g.Name, g.Description, g.PriceRatioPermille, g.ConcurrencyMax, g.ArrearsLimitMicro, g.DefaultMaxTokens, g.ID)
+		`UPDATE groups SET name = COALESCE(NULLIF($1,''), name), description = $2, is_public = $3, price_ratio_permille = $4, concurrency_max = $5, arrears_limit_micro = $6, default_max_tokens = $7, updated_at = now()
+		 WHERE group_id = $8`,
+		g.Name, g.Description, g.IsPublic, g.PriceRatioPermille, g.ConcurrencyMax, g.ArrearsLimitMicro, g.DefaultMaxTokens, g.ID)
 	if err != nil {
 		return err
 	}
@@ -1452,10 +1679,11 @@ func (cs *ChannelStore) GetByID(ctx context.Context, id int64) (channel.Channel,
 	var ch channel.Channel
 	var proto string
 	var cd sql.NullTime
+	var mapJSON []byte
 	err := cs.db.QueryRowContext(ctx,
-		`SELECT channel_id, name, protocol, base_url, encrypted_key, key_version, supports_usage, healthy, priority, consecutive_failures, cooldown_until, created_at, updated_at
+		`SELECT channel_id, name, protocol, base_url, encrypted_key, key_version, supports_usage, healthy, priority, weight, model_mapping, consecutive_failures, cooldown_until, created_at, updated_at
 		 FROM channels WHERE channel_id = $1`, id).
-		Scan(&ch.ID, &ch.Name, &proto, &ch.BaseURL, &ch.EncryptedKey, &ch.KeyVersion, &ch.SupportsUsage, &ch.Healthy, &ch.Priority, &ch.ConsecutiveFailures, &cd, &ch.CreatedAt, &ch.UpdatedAt)
+		Scan(&ch.ID, &ch.Name, &proto, &ch.BaseURL, &ch.EncryptedKey, &ch.KeyVersion, &ch.SupportsUsage, &ch.Healthy, &ch.Priority, &ch.Weight, &mapJSON, &ch.ConsecutiveFailures, &cd, &ch.CreatedAt, &ch.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return channel.Channel{}, shared.ErrNotFound
 	}
@@ -1463,6 +1691,9 @@ func (cs *ChannelStore) GetByID(ctx context.Context, id int64) (channel.Channel,
 		return channel.Channel{}, err
 	}
 	ch.Protocol = channel.Protocol(proto)
+	if len(mapJSON) > 0 {
+		_ = json.Unmarshal(mapJSON, &ch.ModelMapping)
+	}
 	if cd.Valid {
 		t := cd.Time
 		ch.CooldownUntil = &t
@@ -1477,7 +1708,7 @@ func (cs *ChannelStore) GetByID(ctx context.Context, id int64) (channel.Channel,
 
 func (cs *ChannelStore) List(ctx context.Context) ([]channel.Channel, error) {
 	rows, err := cs.db.QueryContext(ctx,
-		`SELECT channel_id, name, protocol, base_url, encrypted_key, key_version, supports_usage, healthy, priority, consecutive_failures, cooldown_until, created_at, updated_at
+		`SELECT channel_id, name, protocol, base_url, encrypted_key, key_version, supports_usage, healthy, priority, weight, model_mapping, consecutive_failures, cooldown_until, created_at, updated_at
 		 FROM channels ORDER BY priority ASC, channel_id ASC`)
 	if err != nil {
 		return nil, err
@@ -1491,7 +1722,7 @@ func (cs *ChannelStore) ListByIDs(ctx context.Context, ids []int64) ([]channel.C
 		return nil, nil
 	}
 	rows, err := cs.db.QueryContext(ctx,
-		`SELECT channel_id, name, protocol, base_url, encrypted_key, key_version, supports_usage, healthy, priority, consecutive_failures, cooldown_until, created_at, updated_at
+		`SELECT channel_id, name, protocol, base_url, encrypted_key, key_version, supports_usage, healthy, priority, weight, model_mapping, consecutive_failures, cooldown_until, created_at, updated_at
 		 FROM channels WHERE channel_id = ANY($1) ORDER BY priority ASC, channel_id ASC`, pq.Array(ids))
 	if err != nil {
 		return nil, err
@@ -1506,10 +1737,14 @@ func (cs *ChannelStore) scanMany(ctx context.Context, rows *sql.Rows) ([]channel
 		var ch channel.Channel
 		var proto string
 		var cd sql.NullTime
-		if err := rows.Scan(&ch.ID, &ch.Name, &proto, &ch.BaseURL, &ch.EncryptedKey, &ch.KeyVersion, &ch.SupportsUsage, &ch.Healthy, &ch.Priority, &ch.ConsecutiveFailures, &cd, &ch.CreatedAt, &ch.UpdatedAt); err != nil {
+		var mapJSON []byte
+		if err := rows.Scan(&ch.ID, &ch.Name, &proto, &ch.BaseURL, &ch.EncryptedKey, &ch.KeyVersion, &ch.SupportsUsage, &ch.Healthy, &ch.Priority, &ch.Weight, &mapJSON, &ch.ConsecutiveFailures, &cd, &ch.CreatedAt, &ch.UpdatedAt); err != nil {
 			return nil, err
 		}
 		ch.Protocol = channel.Protocol(proto)
+		if len(mapJSON) > 0 {
+			_ = json.Unmarshal(mapJSON, &ch.ModelMapping)
+		}
 		if cd.Valid {
 			t := cd.Time
 			ch.CooldownUntil = &t
@@ -1569,11 +1804,18 @@ func (cs *ChannelStore) Create(ctx context.Context, ch channel.Channel) (channel
 		return channel.Channel{}, err
 	}
 	defer tx.Rollback()
+	if ch.Weight <= 0 {
+		ch.Weight = 10
+	}
+	mapB := []byte("{}")
+	if len(ch.ModelMapping) > 0 {
+		mapB, _ = json.Marshal(ch.ModelMapping)
+	}
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO channels(name, protocol, base_url, encrypted_key, key_version, supports_usage, healthy, priority)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`INSERT INTO channels(name, protocol, base_url, encrypted_key, key_version, supports_usage, healthy, priority, weight, model_mapping)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		 RETURNING channel_id, created_at, updated_at`,
-		ch.Name, string(ch.Protocol), ch.BaseURL, ch.EncryptedKey, ch.KeyVersion, ch.SupportsUsage, ch.Healthy, ch.Priority,
+		ch.Name, string(ch.Protocol), ch.BaseURL, ch.EncryptedKey, ch.KeyVersion, ch.SupportsUsage, ch.Healthy, ch.Priority, ch.Weight, string(mapB),
 	).Scan(&ch.ID, &ch.CreatedAt, &ch.UpdatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -1598,10 +1840,18 @@ func (cs *ChannelStore) Update(ctx context.Context, ch channel.Channel) error {
 		return err
 	}
 	defer tx.Rollback()
+	w := ch.Weight
+	if w <= 0 {
+		w = 10
+	}
+	mapB := []byte("{}")
+	if len(ch.ModelMapping) > 0 {
+		mapB, _ = json.Marshal(ch.ModelMapping)
+	}
 	res, err := tx.ExecContext(ctx,
-		`UPDATE channels SET name = $1, base_url = $2, supports_usage = $3, priority = $4, updated_at = now()
-		 WHERE channel_id = $5`,
-		ch.Name, ch.BaseURL, ch.SupportsUsage, ch.Priority, ch.ID)
+		`UPDATE channels SET name = $1, base_url = $2, supports_usage = $3, priority = $4, weight = $5, model_mapping = $6, updated_at = now()
+		 WHERE channel_id = $7`,
+		ch.Name, ch.BaseURL, ch.SupportsUsage, ch.Priority, w, string(mapB), ch.ID)
 	if err != nil {
 		return err
 	}

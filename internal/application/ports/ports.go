@@ -250,6 +250,7 @@ type StatsOverview struct {
 // LedgerRepository PostgreSQL 账本与调用元数据仓储（参数化 SQL，短事务，固定加锁顺序）。
 type LedgerRepository interface {
 	AppendConsumption(ctx context.Context, id requestid.ID, customerID int64, cost money.MicroYuan, isEstimated bool, note string) (balanceAfter money.MicroYuan, err error)
+	AppendConsumptionForToken(ctx context.Context, id requestid.ID, customerID, tokenID int64, cost money.MicroYuan, isEstimated bool, note string) (balanceAfter money.MicroYuan, err error)
 	AppendCredit(ctx context.Context, customerID int64, amount money.MicroYuan, kind, note string, operatorID int64) (balanceAfter money.MicroYuan, err error)
 	ListLedger(ctx context.Context, customerID int64, limit, offset int) ([]LedgerItem, error)
 	InsertCallRecord(ctx context.Context, rec CallRecord) error
@@ -258,6 +259,65 @@ type LedgerRepository interface {
 	GetBillByRequestID(ctx context.Context, customerID int64, reqID string) (CallRecord, error)
 	EnsureMonthlyPartitions(ctx context.Context, months []time.Time) error
 	DefaultPartitionCount(ctx context.Context) (int64, error)
+}
+
+// SystemOptions 全站动态运行参数（管理员后台热更新）。
+type SystemOptions struct {
+	SiteName              string `json:"site_name"`
+	SiteNotice            string `json:"site_notice"`
+	RegisterEnabled       bool   `json:"register_enabled"`
+	RegisterRequireEmail  bool   `json:"register_require_email"`
+	RegisterRequireInvite bool   `json:"register_require_invite"`
+	RegisterDefaultGroup  int64  `json:"register_default_group_id"`
+	RegisterGiftMicro     int64  `json:"register_gift_micro"`
+	RegisterIPLimitPerHr  int    `json:"register_ip_limit_per_hour"`
+	RegisterGiftMaxPerIP  int    `json:"register_gift_max_per_ip_day"`
+	AffEnabled            bool   `json:"aff_enabled"`
+	AffCommissionPermille int64  `json:"aff_commission_permille"`
+}
+
+func DefaultSystemOptions() SystemOptions {
+	return SystemOptions{
+		SiteName:              "Relay Gateway",
+		SiteNotice:            "",
+		RegisterEnabled:       true,
+		RegisterRequireEmail:  true,
+		RegisterRequireInvite: false,
+		RegisterDefaultGroup:  0,
+		RegisterGiftMicro:     100_000,
+		RegisterIPLimitPerHr:  5,
+		RegisterGiftMaxPerIP:  2,
+		AffEnabled:            true,
+		AffCommissionPermille: 100,
+	}
+}
+
+// OptionsRepository 系统热配置仓储。
+type OptionsRepository interface {
+	GetOptions(ctx context.Context) (SystemOptions, error)
+	SetOptions(ctx context.Context, opts SystemOptions) error
+}
+
+// RedemptionCode 卡密兑换码。
+type RedemptionCode struct {
+	ID          int64           `json:"code_id"`
+	Name        string          `json:"name"`
+	Code        string          `json:"code"`
+	AmountMicro money.MicroYuan `json:"amount_micro"`
+	AmountYuan  string          `json:"amount_yuan"`
+	Status      string          `json:"status"` // unused|used|disabled
+	CreatedBy   int64           `json:"created_by"`
+	UsedBy      *int64          `json:"used_by,omitempty"`
+	UsedAt      *time.Time      `json:"used_at,omitempty"`
+	CreatedAt   time.Time       `json:"created_at"`
+}
+
+// RedemptionRepository 卡密兑换码仓储。
+type RedemptionRepository interface {
+	CreateBatch(ctx context.Context, items []RedemptionCode) ([]RedemptionCode, error)
+	List(ctx context.Context, status string, limit, offset int) ([]RedemptionCode, error)
+	Disable(ctx context.Context, id int64) error
+	Redeem(ctx context.Context, code string, customerID int64, affEnabled bool, affPermille int64) (amount money.MicroYuan, balanceAfter money.MicroYuan, inviterID int64, affReward money.MicroYuan, err error)
 }
 
 // StatsRepository 细粒度多维统计查询仓储（纯聚合查询，仅管理员可看全局，客户只看自己的 customer_id）。
@@ -269,16 +329,22 @@ type StatsRepository interface {
 type CustomerRepository interface {
 	GetByID(ctx context.Context, id int64) (customer.Customer, error)
 	GetByName(ctx context.Context, name string) (customer.Customer, error)
+	GetByLogin(ctx context.Context, identifier string) (customer.Customer, error)
+	GetByAffCode(ctx context.Context, code string) (customer.Customer, error)
 	Create(ctx context.Context, c customer.Customer, initialGift money.MicroYuan) (customer.Customer, error)
 	List(ctx context.Context) ([]customer.Customer, error)
+	ListInvited(ctx context.Context, inviterID int64, limit int) ([]customer.Customer, error)
 	UpdateStatus(ctx context.Context, id int64, status customer.Status, bumpVersion bool) error
 	UpdatePasswordHash(ctx context.Context, id int64, passwordHash string) error
 	UpdateNote(ctx context.Context, id int64, note string) error
+	UpdateProfile(ctx context.Context, id int64, note, email string) error
 	UpdateGroup(ctx context.Context, id int64, groupID int64) error
 	SetCustomerGroups(ctx context.Context, customerID int64, groupIDs []int64, primaryGroupID int64, assignedBy int64) error
 	ListCustomerIDsByGroup(ctx context.Context, groupID int64) ([]int64, error)
 	SetGroupMembers(ctx context.Context, groupID int64, customerIDs []int64, assignedBy int64) (affectedCustomerIDs []int64, err error)
 	SetSyncDirty(ctx context.Context, id int64, dirty bool) error
+	GrantAffReward(ctx context.Context, inviterID int64, amount money.MicroYuan, note string, fromCustomerID int64) (balanceAfter money.MicroYuan, err error)
+	CountRegisterGiftsByIPSince(ctx context.Context, ip string, since time.Time) (int, error)
 }
 
 // TokenRepository 下游令牌仓储。
@@ -336,18 +402,24 @@ type AuditRepository interface {
 	List(ctx context.Context, limit, offset int) ([]AuditEntry, error)
 }
 
-// TokenCacheEntry C1 Redis 令牌缓存结构（绝不包含明文密钥；含客户所属分组防越权）。
+// TokenCacheEntry C1 Redis 令牌缓存结构（绝不包含明文密钥；含客户所属分组防越权与单令牌限额/白名单）。
 type TokenCacheEntry struct {
-	TokenID           int64   `json:"token_id"`
-	CustomerID        int64   `json:"customer_id"`
-	Hash              string  `json:"hash"`
-	GroupIDs          []int64 `json:"group_ids"`
-	CustomerGroupIDs  []int64 `json:"customer_group_ids"`
-	ConcurrencyMax    int     `json:"concurrency_max"`
-	ArrearsLimitMicro int64   `json:"arrears_limit_micro"`
-	Revoked           bool    `json:"revoked"`
-	CustomerStatus    string  `json:"customer_status"`
-	CustomerVersion   int     `json:"customer_version"`
+	TokenID           int64           `json:"token_id"`
+	CustomerID        int64           `json:"customer_id"`
+	Hash              string          `json:"hash"`
+	Enabled           bool            `json:"enabled"`
+	GroupIDs          []int64         `json:"group_ids"`
+	CustomerGroupIDs  []int64         `json:"customer_group_ids"`
+	ConcurrencyMax    int             `json:"concurrency_max"`
+	ArrearsLimitMicro int64           `json:"arrears_limit_micro"`
+	QuotaLimitMicro   int64           `json:"quota_limit_micro"`
+	UsedMicro         money.MicroYuan `json:"used_micro"`
+	ExpiredAt         *time.Time      `json:"expired_at,omitempty"`
+	Models            []string        `json:"models,omitempty"`
+	AllowIPs          []string        `json:"allow_ips,omitempty"`
+	Revoked           bool            `json:"revoked"`
+	CustomerStatus    string          `json:"customer_status"`
+	CustomerVersion   int             `json:"customer_version"`
 }
 
 // AdmissionResult Redis Lua 原子准入结果。
@@ -366,6 +438,7 @@ const (
 // Admission Redis 实时准入、扣减、缓存失效接口（纯整数微元，Lua 原子执行）。
 type Admission interface {
 	TryAdmit(ctx context.Context, reqID requestid.ID, customerID, tokenID int64, estimated money.MicroYuan, concurrencyMax int, arrearsLimitMicro int64) (AdmissionResult, error)
+	TryAdmitWithToken(ctx context.Context, reqID requestid.ID, customerID, tokenID int64, estimated money.MicroYuan, concurrencyMax int, arrearsLimitMicro, tokenRemainMicro int64) (AdmissionResult, error)
 	Release(ctx context.Context, reqID requestid.ID, customerID, tokenID int64) error
 	Deduct(ctx context.Context, reqID requestid.ID, customerID, tokenID int64, cost money.MicroYuan) (applied bool, after money.MicroYuan, err error)
 	Credit(ctx context.Context, customerID int64, amount money.MicroYuan) (after money.MicroYuan, err error)
@@ -398,6 +471,7 @@ type PendingQueue interface {
 type UpstreamRequest struct {
 	Channel        channel.Channel
 	TargetProtocol protocol.Kind
+	TargetModel    string
 	Payload        []byte
 	Stream         bool
 	RequestID      requestid.ID
@@ -471,3 +545,4 @@ type Logger interface {
 	Warn(module, reqID, msg string, fields map[string]any)
 	Error(module, reqID, msg string, fields map[string]any)
 }
+

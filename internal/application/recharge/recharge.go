@@ -16,6 +16,7 @@ import (
 type Recharger struct {
 	Ledger    ports.LedgerRepository
 	Customers ports.CustomerRepository
+	Options   ports.OptionsRepository
 	Admission ports.Admission
 	Audit     ports.AuditRepository
 }
@@ -53,6 +54,20 @@ func (r *Recharger) Credit(ctx context.Context, customerID int64, amount money.M
 				_ = r.Customers.SetSyncDirty(ctx, customerID, true)
 				_ = r.Admission.SetSyncDirty(ctx, customerID, true)
 				return after, fmt.Errorf("pg credited (%d) but redis sync failed: %w", after, setErr)
+			}
+		}
+	}
+
+	// 邀请返利（仅针对真实 recharge 且启用了 Aff）
+	if kind == "recharge" && r.Options != nil && cust.InviterID != nil && *cust.InviterID > 0 && *cust.InviterID != customerID {
+		if opts, oErr := r.Options.GetOptions(ctx); oErr == nil && opts.AffEnabled && opts.AffCommissionPermille > 0 {
+			reward := money.MicroYuan((amount.Int64() * opts.AffCommissionPermille) / 1000)
+			if reward > 0 {
+				if invAfter, gErr := r.Customers.GrantAffReward(ctx, *cust.InviterID, reward, fmt.Sprintf("下级客户 #%d 充值返利", customerID), customerID); gErr == nil && r.Admission != nil {
+					if _, cErr := r.Admission.Credit(ctx, *cust.InviterID, reward); cErr != nil {
+						_ = r.Admission.SetBalance(ctx, *cust.InviterID, invAfter)
+					}
+				}
 			}
 		}
 	}

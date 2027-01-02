@@ -5,6 +5,10 @@
 -- KEYS[4]=rg:reserve_total:{customer}
 -- KEYS[5]=rg:settled:{request_id}
 -- KEYS[6]=rg:reserve_z:{customer}
+-- 可选:
+-- KEYS[7]=rg:tok_reserve:{token}
+-- KEYS[8]=rg:tok_reserve_total:{token}
+-- KEYS[9]=rg:tok_reserve_z:{token}
 --
 -- ARGV[1]=request_id
 -- ARGV[2]=cost_micro       (整数 >= 0)
@@ -33,6 +37,19 @@ if est_raw then
 end
 redis.call('ZREM', KEYS[2], req_id)
 redis.call('ZREM', KEYS[6], req_id)
+
+if #KEYS >= 9 then
+  local tok_est = redis.call('HGET', KEYS[7], req_id)
+  if tok_est then
+    local te = tonumber(tok_est) or 0
+    redis.call('HDEL', KEYS[7], req_id)
+    local trt = tonumber(redis.call('GET', KEYS[8]) or '0')
+    local next_trt = trt - te
+    if next_trt < 0 then next_trt = 0 end
+    redis.call('SET', KEYS[8], tostring(next_trt))
+  end
+  redis.call('ZREM', KEYS[9], req_id)
+end
 
 local after = redis.call('DECRBY', KEYS[1], cost)
 redis.call('SET', KEYS[5], '1', 'EX', ttl)

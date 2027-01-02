@@ -24,6 +24,7 @@ const (
 type Customer struct {
 	ID           int64
 	Name         string
+	Email        string
 	PasswordHash string // bcrypt，永不明文
 	Role         Role
 	Balance      money.MicroYuan
@@ -31,8 +32,12 @@ type Customer struct {
 	GroupIDs     []int64 // 所属全部分组 ID（customer_groups）
 	Note         string
 	Status       Status
-	TokenVersion int  // C1: 冻结/改密/改分组递增，立即作废旧会话与缓存
-	SyncDirty    bool // A2: PG 成功而 Redis 扣减失败，暂停新准入
+	TokenVersion int             // C1: 冻结/改密/改分组递增，立即作废旧会话与缓存
+	SyncDirty    bool            // A2: PG 成功而 Redis 扣减失败，暂停新准入
+	AffCode      string          // 邀请码
+	InviterID    *int64          // 邀请人客户 ID
+	AffTotal     money.MicroYuan // 累计返利微元
+	InvitedCount int             // 已邀请人数
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }

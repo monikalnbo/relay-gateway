@@ -2,8 +2,10 @@ package gateway
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/subtle"
 	"errors"
+	"math/big"
 	"sort"
 	"strings"
 	"time"
@@ -23,8 +25,9 @@ import (
 )
 
 // Gateway 一次协议调用全流程编排：
-// 鉴权(C1) → 元数据提取/归属校验(B1) → 选分组(含客户归属校验)/费率/预估(A1) → Redis 原子准入(A1/A2/A3)
-// → 协议转换 → 选渠道(D3)/首字节前切渠道(B2) → 跨协议 SSE 实时翻译 → 结算(先PG后Redis, 独立上下文, A4) → 释放占位。
+// 鉴权(C1+单令牌白名单/有效期/额度) → 元数据提取/归属校验(B1) → 选分组(含客户归属校验)/费率/预估(A1)
+// → Redis 原子准入(A1/A2/A3+令牌配额租约) → 协议转换 → 选渠道(权重+优先级+熔断D3) → 模型映射 → 跨协议 SSE 翻译
+// → 结算(先PG后Redis, 独立上下文, A4) → 释放占位。
 type Gateway struct {
 	Customers      ports.CustomerRepository
 	Tokens         ports.TokenRepository
@@ -58,6 +61,8 @@ type HandleRequest struct {
 	RequestID  requestid.ID
 	APIKey     string
 	Kind       protocol.Kind
+	ModelHint  string // 用于 Gemini URL 路径携带的模型名
+	StreamHint bool   // 用于 Gemini :streamGenerateContent URL 路径标记流式
 	Payload    []byte
 	ClientIP   string
 	OnRawEvent func(raw []byte) error // 流式写回客户端（已按入口协议转换）
@@ -89,13 +94,14 @@ func TokenPrefixFromSecret(secret string) string {
 }
 
 // AuthenticateAPIKey C1 零窗口鉴权：校验 Redis 缓存 + customer_version；
-// 吊销/冻结/改分组时缓存已同步失效，失败一律回源 PG 复核，绝不依赖 TTL。
+// 吊销/禁用/过期/冻结/改分组时缓存已同步失效，失败一律回源 PG 复核，绝不依赖 TTL。
 func (g *Gateway) AuthenticateAPIKey(ctx context.Context, rawKey string) (AuthContext, error) {
 	prefix := TokenPrefixFromSecret(rawKey)
 	if prefix == "" {
 		return AuthContext{}, shared.NewSafeError(shared.ErrUnauthorized, "无效的 API 令牌格式")
 	}
 	wantHash := token.HashSecret(strings.TrimSpace(rawKey))
+	now := time.Now().UTC()
 
 	if g.Admission != nil {
 		if entry, ok, err := g.Admission.GetTokenCache(ctx, prefix); err == nil && ok {
@@ -103,6 +109,12 @@ func (g *Gateway) AuthenticateAPIKey(ctx context.Context, rawKey string) (AuthCo
 			if verOK && curVer == entry.CustomerVersion {
 				if entry.Revoked {
 					return AuthContext{}, shared.NewSafeError(shared.ErrUnauthorized, "令牌已吊销")
+				}
+				if !entry.Enabled {
+					return AuthContext{}, shared.NewSafeError(shared.ErrForbidden, "令牌已禁用")
+				}
+				if entry.ExpiredAt != nil && !now.Before(*entry.ExpiredAt) {
+					return AuthContext{}, shared.NewSafeError(shared.ErrForbidden, "令牌已过期")
 				}
 				if entry.CustomerStatus == string(customer.StatusFrozen) {
 					return AuthContext{}, shared.NewSafeError(shared.ErrForbidden, "账号已冻结")
@@ -122,9 +134,15 @@ func (g *Gateway) AuthenticateAPIKey(ctx context.Context, rawKey string) (AuthCo
 						CustomerID:        entry.CustomerID,
 						Prefix:            prefix,
 						Hash:              entry.Hash,
+						Enabled:           entry.Enabled,
 						GroupIDs:          entry.GroupIDs,
 						ConcurrencyMax:    entry.ConcurrencyMax,
 						ArrearsLimitMicro: entry.ArrearsLimitMicro,
+						QuotaLimitMicro:   entry.QuotaLimitMicro,
+						UsedMicro:         entry.UsedMicro,
+						ExpiredAt:         entry.ExpiredAt,
+						Models:            entry.Models,
+						AllowIPs:          entry.AllowIPs,
 						Revoked:           entry.Revoked,
 					},
 				}, nil
@@ -139,6 +157,12 @@ func (g *Gateway) AuthenticateAPIKey(ctx context.Context, rawKey string) (AuthCo
 	}
 	if tok.Revoked {
 		return AuthContext{}, shared.NewSafeError(shared.ErrUnauthorized, "令牌已吊销")
+	}
+	if !tok.Enabled {
+		return AuthContext{}, shared.NewSafeError(shared.ErrForbidden, "令牌已禁用")
+	}
+	if tok.IsExpired(now) {
+		return AuthContext{}, shared.NewSafeError(shared.ErrForbidden, "令牌已过期")
 	}
 	if subtle.ConstantTimeCompare([]byte(tok.Hash), []byte(wantHash)) != 1 {
 		return AuthContext{}, shared.NewSafeError(shared.ErrUnauthorized, "API 令牌无效")
@@ -168,16 +192,61 @@ func (g *Gateway) AuthenticateAPIKey(ctx context.Context, rawKey string) (AuthCo
 			TokenID:           tok.ID,
 			CustomerID:        cust.ID,
 			Hash:              tok.Hash,
+			Enabled:           tok.Enabled,
 			GroupIDs:          tok.GroupIDs,
 			CustomerGroupIDs:  custGids,
 			ConcurrencyMax:    tok.ConcurrencyMax,
 			ArrearsLimitMicro: tok.ArrearsLimitMicro,
+			QuotaLimitMicro:   tok.QuotaLimitMicro,
+			UsedMicro:         tok.UsedMicro,
+			ExpiredAt:         tok.ExpiredAt,
+			Models:            tok.Models,
+			AllowIPs:          tok.AllowIPs,
 			Revoked:           tok.Revoked,
 			CustomerStatus:    string(cust.Status),
 			CustomerVersion:   cust.TokenVersion,
 		}, ttl)
 	}
 	return AuthContext{Customer: cust, Token: tok}, nil
+}
+
+// ListAuthorizedModels 供 GET /v1/models 返回当前 API Key 有权调用的模型清单。
+func (g *Gateway) ListAuthorizedModels(ctx context.Context, rawKey, clientIP string) ([]string, error) {
+	auth, err := g.AuthenticateAPIKey(ctx, rawKey)
+	if err != nil {
+		return nil, err
+	}
+	if !auth.Token.AllowsIP(clientIP) {
+		return nil, shared.NewSafeError(shared.ErrForbidden, "当前来源 IP 不在令牌白名单内")
+	}
+	var allowedIDs []int64
+	for _, gid := range auth.Token.GroupIDs {
+		if auth.Customer.BelongsToGroup(gid) {
+			allowedIDs = append(allowedIDs, gid)
+		}
+	}
+	if len(allowedIDs) == 0 {
+		return nil, nil
+	}
+	groups, err := g.Groups.ListByIDs(ctx, allowedIDs)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	var models []string
+	for _, grp := range groups {
+		for _, mr := range grp.Models {
+			if !auth.Token.AllowsModel(mr.ModelID) {
+				continue
+			}
+			if !seen[mr.ModelID] {
+				seen[mr.ModelID] = true
+				models = append(models, mr.ModelID)
+			}
+		}
+	}
+	sort.Strings(models)
+	return models, nil
 }
 
 // Handle 执行一次网关调用编排。
@@ -199,18 +268,33 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 		}
 	}
 
-	// 1. 鉴权（C1 零窗口）
+	// 1. 鉴权（C1 零窗口 + 禁用/过期校验）
 	auth, err := g.AuthenticateAPIKey(ctx, req.APIKey)
 	if err != nil {
 		g.incError()
 		return HandleResponse{RequestID: reqID}, err
 	}
 
-	// 2. 提取请求元数据与输入规模（A1）
-	meta, err := protocol.ExtractMetadata(req.Kind, req.Payload)
+	// 1b. 单令牌 IP 白名单校验
+	if !auth.Token.AllowsIP(req.ClientIP) {
+		g.incError()
+		return HandleResponse{RequestID: reqID}, shared.NewSafeError(shared.ErrForbidden, "当前来源 IP 不在令牌白名单内")
+	}
+
+	// 2. 提取请求元数据与输入规模（A1，支持 Gemini URL 模型名）
+	meta, err := protocol.ExtractMetadataFromRequest(req.Kind, req.ModelHint, req.Payload)
 	if err != nil {
 		g.incError()
 		return HandleResponse{RequestID: reqID}, err
+	}
+	if req.StreamHint {
+		meta.Stream = true
+	}
+
+	// 2b. 单令牌模型白名单校验
+	if !auth.Token.AllowsModel(meta.Model) {
+		g.incError()
+		return HandleResponse{RequestID: reqID}, shared.NewSafeError(shared.ErrForbidden, "当前令牌无权调用该模型")
 	}
 
 	// 3. 解析令牌与客户双重授权的分组与模型费率
@@ -218,6 +302,16 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 	if err != nil {
 		g.incError()
 		return HandleResponse{RequestID: reqID}, err
+	}
+
+	// 3b. 单令牌独立额度预检
+	tokRemain := auth.Token.RemainingQuota()
+	if tokRemain == 0 {
+		g.incError()
+		if g.Metrics != nil {
+			g.Metrics.InsufficientBalance.Add(1)
+		}
+		return HandleResponse{RequestID: reqID}, shared.NewSafeError(shared.ErrInsufficientBalance, "该令牌可用额度已耗尽")
 	}
 
 	// 4. B1: Responses previous_response_id 强归属校验（customer_id + group_id）
@@ -231,7 +325,7 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 		pinnedChannelID = route.ChannelID
 	}
 
-	// 5. 选候选上游渠道
+	// 5. 选候选上游渠道（按健康+优先级分组内加权均衡）
 	candidates, err := g.selectChannels(ctx, grp, req.Kind, meta.Model, pinnedChannelID)
 	if err != nil {
 		g.incError()
@@ -252,8 +346,8 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 	concMax := auth.Token.EffectiveConcurrency(grp.ConcurrencyMax)
 	arrearsLimit := auth.Token.EffectiveArrearsLimit(grp.ArrearsLimitMicro)
 
-	// 7. 原子准入
-	if err := g.admitWithHydrate(ctx, reqID, auth.Customer.ID, auth.Token.ID, estMicro, concMax, arrearsLimit); err != nil {
+	// 7. 原子准入（含客户余额/欠费上限 + 单令牌独立余额租约）
+	if err := g.admitWithHydrate(ctx, reqID, auth.Customer.ID, auth.Token.ID, estMicro, concMax, arrearsLimit, tokRemain); err != nil {
 		g.incError()
 		status := "busy"
 		code := "server_busy"
@@ -321,6 +415,11 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 			return HandleResponse{RequestID: reqID}, convErr
 		}
 
+		// 渠道级模型映射重写 + 跨协议流式标记同步
+		targetModel := ch.ResolveModel(meta.Model)
+		upPayload = protocol.RewriteModel(targetKind, upPayload, targetModel)
+		upPayload = protocol.EnsureStreamFlag(targetKind, upPayload, meta.Stream)
+
 		if idx > 0 && g.Metrics != nil {
 			g.Metrics.UpstreamSwitches.Add(1)
 		}
@@ -329,6 +428,7 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 		upRes, err = g.Upstream.Call(ctx, ports.UpstreamRequest{
 			Channel:        ch,
 			TargetProtocol: targetKind,
+			TargetModel:    targetModel,
 			Payload:        upPayload,
 			Stream:         meta.Stream,
 			RequestID:      reqID,
@@ -336,7 +436,6 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 			if req.OnRawEvent == nil {
 				return nil
 			}
-			// 控制帧（如 keep-alive）同协议时原样转；跨协议按 StreamTranslator 转换 SSE 帧
 			if targetKind == req.Kind {
 				if len(ev.Raw) > 0 {
 					return req.OnRawEvent(ev.Raw)
@@ -353,6 +452,11 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 		})
 
 		if err == nil {
+			if meta.Stream && targetKind != req.Kind && req.OnRawEvent != nil && ctx.Err() == nil {
+				for _, f := range translator.Flush() {
+					_ = req.OnRawEvent(f)
+				}
+			}
 			g.markChannelHealthy(context.Background(), ch)
 			break
 		}
@@ -450,14 +554,19 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 	}
 
 	if g.Settler != nil {
+		invalPrefix := ""
+		if auth.Token.QuotaLimitMicro >= 0 {
+			invalPrefix = auth.Token.Prefix
+		}
 		_, settleErr := g.Settler.Settle(bgCtx, settlement.Input{
-			RequestID:   reqID,
-			CustomerID:  auth.Customer.ID,
-			TokenID:     auth.Token.ID,
-			CostMicro:   cost,
-			IsEstimated: isEstimated,
-			Note:        note,
-			Record:      rec,
+			RequestID:             reqID,
+			CustomerID:            auth.Customer.ID,
+			TokenID:               auth.Token.ID,
+			InvalidateTokenPrefix: invalPrefix,
+			CostMicro:             cost,
+			IsEstimated:           isEstimated,
+			Note:                  note,
+			Record:                rec,
 		})
 		if settleErr == nil {
 			settled = true
@@ -469,7 +578,6 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 
 	if err != nil {
 		g.incError()
-		// 若首字节已发送但在流中途报错且连接仍存活，尝试向客户端写脱敏 SSE error 帧
 		if meta.Stream && req.OnRawEvent != nil && ctx.Err() == nil {
 			_ = req.OnRawEvent(protocol.FormatSSEErrorEvent(req.Kind, err, reqID.String()))
 		}
@@ -497,11 +605,11 @@ func (g *Gateway) Handle(ctx context.Context, req HandleRequest) (HandleResponse
 	}, nil
 }
 
-func (g *Gateway) admitWithHydrate(ctx context.Context, reqID requestid.ID, customerID, tokenID int64, est money.MicroYuan, concMax int, arrearsLimit int64) error {
+func (g *Gateway) admitWithHydrate(ctx context.Context, reqID requestid.ID, customerID, tokenID int64, est money.MicroYuan, concMax int, arrearsLimit, tokenRemain int64) error {
 	if g.Admission == nil {
 		return shared.NewSafeError(shared.ErrAdmissionPaused, "准入组件未就绪")
 	}
-	res, err := g.Admission.TryAdmit(ctx, reqID, customerID, tokenID, est, concMax, arrearsLimit)
+	res, err := g.Admission.TryAdmitWithToken(ctx, reqID, customerID, tokenID, est, concMax, arrearsLimit, tokenRemain)
 	if err != nil {
 		return shared.NewSafeError(shared.ErrAdmissionPaused, "准入服务暂时不可用，请稍后重试")
 	}
@@ -516,7 +624,7 @@ func (g *Gateway) admitWithHydrate(ctx context.Context, reqID requestid.ID, cust
 		if sErr := g.Admission.SetBalance(ctx, customerID, cust.Balance); sErr != nil {
 			return shared.NewSafeError(shared.ErrAdmissionPaused, "准入服务暂时不可用，请稍后重试")
 		}
-		res, err = g.Admission.TryAdmit(ctx, reqID, customerID, tokenID, est, concMax, arrearsLimit)
+		res, err = g.Admission.TryAdmitWithToken(ctx, reqID, customerID, tokenID, est, concMax, arrearsLimit, tokenRemain)
 		if err != nil {
 			return shared.NewSafeError(shared.ErrAdmissionPaused, "准入服务暂时不可用，请稍后重试")
 		}
@@ -526,9 +634,9 @@ func (g *Gateway) admitWithHydrate(ctx context.Context, reqID requestid.ID, cust
 	case ports.AdmitOK:
 		return nil
 	case ports.AdmitInsufficientFunds:
-		return shared.NewSafeError(shared.ErrInsufficientBalance, "余额不足，请充值后重试")
+		return shared.NewSafeError(shared.ErrInsufficientBalance, "余额或令牌额度不足，请充值后重试")
 	case ports.AdmitArrearsProjected:
-		return shared.NewSafeError(shared.ErrInsufficientBalance, "并发在途预估超出欠费上限，请等待前序请求完成或充值后重试")
+		return shared.NewSafeError(shared.ErrInsufficientBalance, "并发在途预估超出可用余额/令牌限额，请等待前序请求完成或充值后重试")
 	case ports.AdmitConcurrencyFull:
 		return shared.NewSafeError(shared.ErrBusy, "并发请求已达上限，请稍后重试")
 	case ports.AdmitPaused:
@@ -586,7 +694,7 @@ func (g *Gateway) selectChannels(ctx context.Context, grp group.Group, kind prot
 		if !ch.SupportsModel(model) {
 			continue
 		}
-		if kind == protocol.KindOpenAIResponses && ch.Protocol != channel.ProtocolOpenAI {
+		if (kind == protocol.KindOpenAIResponses || kind == protocol.KindOpenAIEmbeddings) && ch.Protocol != channel.ProtocolOpenAI {
 			continue
 		}
 		if pinnedID > 0 && ch.ID != pinnedID {
@@ -609,17 +717,64 @@ func (g *Gateway) selectChannels(ctx context.Context, grp group.Group, kind prot
 		}
 		return out[i].Priority < out[j].Priority
 	})
-	return out, nil
+	return weightedOrderWithinTiers(out), nil
+}
+
+// weightedOrderWithinTiers 在同 (Healthy, Priority) 层内按 Weight 执行密码学随机无放回加权排序，支持负载均衡与故障切换。
+func weightedOrderWithinTiers(chs []channel.Channel) []channel.Channel {
+	if len(chs) <= 1 {
+		return chs
+	}
+	result := make([]channel.Channel, 0, len(chs))
+	start := 0
+	for start < len(chs) {
+		end := start + 1
+		for end < len(chs) && chs[end].Healthy == chs[start].Healthy && chs[end].Priority == chs[start].Priority {
+			end++
+		}
+		tier := append([]channel.Channel(nil), chs[start:end]...)
+		for len(tier) > 0 {
+			totalW := int64(0)
+			for _, c := range tier {
+				totalW += int64(c.EffectiveWeight())
+			}
+			pickIdx := 0
+			if totalW > 1 && len(tier) > 1 {
+				if rn, err := rand.Int(rand.Reader, big.NewInt(totalW)); err == nil {
+					target := rn.Int64()
+					var acc int64
+					for i, c := range tier {
+						acc += int64(c.EffectiveWeight())
+						if target < acc {
+							pickIdx = i
+							break
+						}
+					}
+				}
+			}
+			result = append(result, tier[pickIdx])
+			tier = append(tier[:pickIdx], tier[pickIdx+1:]...)
+		}
+		start = end
+	}
+	return result
 }
 
 func targetProtocolKind(clientKind protocol.Kind, chProto channel.Protocol) protocol.Kind {
 	if clientKind == protocol.KindOpenAIResponses {
 		return protocol.KindOpenAIResponses
 	}
-	if chProto == channel.ProtocolAnthropic {
-		return protocol.KindAnthropicMessages
+	if clientKind == protocol.KindOpenAIEmbeddings {
+		return protocol.KindOpenAIEmbeddings
 	}
-	return protocol.KindOpenAIChat
+	switch chProto {
+	case channel.ProtocolAnthropic:
+		return protocol.KindAnthropicMessages
+	case channel.ProtocolGemini:
+		return protocol.KindGeminiGenerate
+	default:
+		return protocol.KindOpenAIChat
+	}
 }
 
 func (g *Gateway) markChannelHealthy(ctx context.Context, ch channel.Channel) {

@@ -151,18 +151,36 @@ func joinEndpoint(baseURL string, path string) string {
 	if strings.HasSuffix(trimmed, "/v1") && strings.HasPrefix(path, "/v1/") {
 		return trimmed + strings.TrimPrefix(path, "/v1")
 	}
+	if strings.HasSuffix(trimmed, "/v1beta") && strings.HasPrefix(path, "/v1beta/") {
+		return trimmed + strings.TrimPrefix(path, "/v1beta")
+	}
 	return trimmed + path
 }
 
-func endpointPath(k protocol.Kind) string {
-	switch k {
+func buildUpstreamURL(baseURL string, req ports.UpstreamRequest) string {
+	switch req.TargetProtocol {
+	case protocol.KindGeminiGenerate:
+		model := strings.TrimSpace(req.TargetModel)
+		if model == "" {
+			model = "gemini-2.5-flash"
+		}
+		if req.Stream {
+			return joinEndpoint(baseURL, "/v1beta/models/"+urlEscapeSegment(model)+":streamGenerateContent?alt=sse")
+		}
+		return joinEndpoint(baseURL, "/v1beta/models/"+urlEscapeSegment(model)+":generateContent")
 	case protocol.KindAnthropicMessages:
-		return "/v1/messages"
+		return joinEndpoint(baseURL, "/v1/messages")
 	case protocol.KindOpenAIResponses:
-		return "/v1/responses"
+		return joinEndpoint(baseURL, "/v1/responses")
+	case protocol.KindOpenAIEmbeddings:
+		return joinEndpoint(baseURL, "/v1/embeddings")
 	default:
-		return "/v1/chat/completions"
+		return joinEndpoint(baseURL, "/v1/chat/completions")
 	}
+}
+
+func urlEscapeSegment(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "/", ""), "?", "")
 }
 
 // Call 执行上游调用并在内存中解密密钥、用完清零。
@@ -174,7 +192,7 @@ func (c *Client) Call(ctx context.Context, req ports.UpstreamRequest, onEvent fu
 	if err != nil {
 		return res, err
 	}
-	fullURL := joinEndpoint(u.String(), endpointPath(req.TargetProtocol))
+	fullURL := buildUpstreamURL(u.String(), req)
 
 	plainKey, err := c.Cipher.Decrypt(req.Channel.KeyVersion, req.Channel.EncryptedKey)
 	if err != nil {
@@ -187,10 +205,13 @@ func (c *Client) Call(ctx context.Context, req ports.UpstreamRequest, onEvent fu
 		return res, shared.NewSafeError(shared.ErrInvalidRequest, "构造上游请求失败")
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	if req.Channel.Protocol == channel.ProtocolAnthropic {
+	switch req.Channel.Protocol {
+	case channel.ProtocolAnthropic:
 		httpReq.Header.Set("x-api-key", string(plainKey))
 		httpReq.Header.Set("anthropic-version", "2023-06-01")
-	} else {
+	case channel.ProtocolGemini:
+		httpReq.Header.Set("x-goog-api-key", string(plainKey))
+	default:
 		httpReq.Header.Set("Authorization", "Bearer "+string(plainKey))
 	}
 
@@ -374,6 +395,9 @@ func (c *Client) Probe(ctx context.Context, ch channel.Channel) error {
 		return err
 	}
 	probeURL := joinEndpoint(u.String(), "/v1/models")
+	if ch.Protocol == channel.ProtocolGemini {
+		probeURL = joinEndpoint(u.String(), "/v1beta/models")
+	}
 	plainKey, err := c.Cipher.Decrypt(ch.KeyVersion, ch.EncryptedKey)
 	if err != nil {
 		return err
@@ -384,10 +408,13 @@ func (c *Client) Probe(ctx context.Context, ch channel.Channel) error {
 	if err != nil {
 		return err
 	}
-	if ch.Protocol == channel.ProtocolAnthropic {
+	switch ch.Protocol {
+	case channel.ProtocolAnthropic:
 		req.Header.Set("x-api-key", string(plainKey))
 		req.Header.Set("anthropic-version", "2023-06-01")
-	} else {
+	case channel.ProtocolGemini:
+		req.Header.Set("x-goog-api-key", string(plainKey))
+	default:
 		req.Header.Set("Authorization", "Bearer "+string(plainKey))
 	}
 	resp, err := c.buildPinnedClient(u.Hostname(), pinnedAddr).Do(req)

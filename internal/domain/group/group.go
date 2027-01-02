@@ -14,6 +14,7 @@ type Group struct {
 	ID                 int64
 	Name               string
 	Description        string
+	IsPublic           bool // 是否在公开模型价格目录与自助注册候选可见
 	Models             []ModelRate
 	ChannelIDs         []int64
 	PriceRatioPermille int64 // 价格倍率千分比，整数运算（1000 = 1.0x）

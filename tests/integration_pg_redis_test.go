@@ -65,6 +65,15 @@ func TestRealPostgresAndRedisEndToEnd(t *testing.T) {
 	if _, err := rawDB.ExecContext(ctx, string(ddl)); err != nil {
 		t.Fatalf("execute 0001_init.sql failed: %v", err)
 	}
+	ddl2, err := os.ReadFile(filepath.Join("..", "migrations", "0002_newapi_parity.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := rawDB.ExecContext(ctx, string(ddl2)); err != nil {
+			t.Fatalf("execute 0002_newapi_parity.sql pass %d failed: %v", i+1, err)
+		}
+	}
 
 	pgStore, err := postgres.New(ctx, pgDSN, 20, 5)
 	if err != nil {
@@ -81,17 +90,29 @@ func TestRealPostgresAndRedisEndToEnd(t *testing.T) {
 	// 2. 启动本地测试上游 SSE/JSON 服务器（允许 insecure local）
 	upSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/v1/models":
+		case "/v1/models", "/v1beta/models":
 			w.WriteHeader(200)
 			_, _ = w.Write([]byte(`{"data":[{"id":"claude-live"}]}`))
 		case "/v1/messages":
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(200)
 			_, _ = w.Write([]byte(`{"id":"msg_pg","type":"message","role":"assistant","model":"claude-live","content":[{"type":"text","text":"real-pg-ok"}],"usage":{"input_tokens":100,"output_tokens":50}}`))
+		case "/v1/chat/completions":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`{"id":"chatcmpl_pg","object":"chat.completion","model":"gpt-live","choices":[{"index":0,"message":{"role":"assistant","content":"oai-pg-ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":30,"completion_tokens":10}}`))
+		case "/v1/embeddings":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.5,0.6]}],"model":"text-embedding-3-small","usage":{"prompt_tokens":10,"total_tokens":10}}`))
 		case "/v1/responses":
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(200)
 			_, _ = w.Write([]byte(`{"id":"resp_live_123","object":"response","output_text":"ok","usage":{"input_tokens":20,"output_tokens":10}}`))
+		case "/v1beta/models/gemini-live-real:generateContent":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(200)
+			_, _ = w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"gemini-pg-ok"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":8,"totalTokenCount":20}}`))
 		default:
 			w.WriteHeader(404)
 		}
@@ -119,10 +140,11 @@ func TestRealPostgresAndRedisEndToEnd(t *testing.T) {
 	upClient := upstream.New(kr, nil, 5*time.Second, 5*time.Second, true)
 
 	settler := &settlement.Settler{Ledger: pgStore, Customers: pgStore, Admission: rdb, Queue: q, Metrics: metrics, MaxPending: 100}
-	recharger := &recharge.Recharger{Ledger: pgStore, Customers: pgStore, Admission: rdb, Audit: pgStore.Audit()}
+	recharger := &recharge.Recharger{Ledger: pgStore, Customers: pgStore, Admission: rdb, Audit: pgStore.Audit(), Options: pgStore.Options()}
 	admSvc := &admin.Admin{
 		Customers: pgStore, Tokens: pgStore.Tokens(), Groups: pgStore.Groups(), Channels: pgStore.Channels(),
-		Audit: pgStore.Audit(), Admission: rdb, Upstream: upClient, Cipher: kr, Hasher: hasher, GiftMicro: money.SignupGift,
+		Audit: pgStore.Audit(), Options: pgStore.Options(), Redemptions: pgStore.Redemptions(),
+		Admission: rdb, Upstream: upClient, Cipher: kr, Hasher: hasher, GiftMicro: money.SignupGift,
 	}
 	gw := &gateway.Gateway{
 		Customers: pgStore, Tokens: pgStore.Tokens(), Groups: pgStore.Groups(), Channels: pgStore.Channels(),
@@ -133,8 +155,8 @@ func TestRealPostgresAndRedisEndToEnd(t *testing.T) {
 	trusted, _ := config.ParseAndValidateTrustedProxies([]string{"127.0.0.1/32"})
 	cons := &console.Handler{
 		Customers: pgStore, Tokens: pgStore.Tokens(), Groups: pgStore.Groups(), Channels: pgStore.Channels(),
-		Ledger: pgStore, Stats: pgStore.Stats(), Audit: pgStore.Audit(), Admission: rdb, Queue: q,
-		Admin: admSvc, Recharger: recharger, Hasher: hasher, Signer: signer, Metrics: metrics,
+		Ledger: pgStore, Stats: pgStore.Stats(), Audit: pgStore.Audit(), Options: pgStore.Options(), Redemptions: pgStore.Redemptions(),
+		Admission: rdb, Queue: q, Admin: admSvc, Recharger: recharger, Hasher: hasher, Signer: signer, Metrics: metrics,
 		SessionTTL: time.Hour, ReqIDFn: func(r *http.Request) requestid.ID { return httpapi.RequestIDFromContext(r.Context()) },
 	}
 	srv := &httpapi.Server{Gateway: gw, Console: cons, IDGen: idGen, TrustedProxies: trusted, WebDir: filepath.Join("..", "web")}
@@ -431,6 +453,203 @@ func TestRealPostgresAndRedisEndToEnd(t *testing.T) {
 	chAfter, _ := pgStore.Channels().GetByID(ctx, chAnth.ID)
 	if err := reloadedUp.Probe(ctx, chAfter); err != nil {
 		t.Fatalf("probe after Master Key rotation & reload failed: %v", err)
+	}
+
+	// 9. v2.0 New API 全链路：系统配置、公开定价、自助注册防薅、兑换码+Aff返利、单令牌Redis额度租约、Gemini/Embeddings路由与模型映射测试
+	// 9a. 配置公有分组 + 原生 Gemini 渠道（含 model_mapping 与 weight）+ embeddings 模型
+	gPub, err := admSvc.CreateGroup(ctx, admActor, group.Group{
+		Name: "public-v2", IsPublic: true, PriceRatioPermille: 1000, ConcurrencyMax: 5, ArrearsLimitMicro: 0, DefaultMaxTokens: 4096,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = admSvc.ReplaceGroupModels(ctx, admActor, gPub.ID, []group.ModelRate{
+		{ModelID: "gemini-alias", InputMicroPerMillion: 1_000_000, OutputMicroPerMillion: 2_000_000},
+		{ModelID: "text-embedding-3-small", InputMicroPerMillion: 1_000_000, OutputMicroPerMillion: 0},
+		{ModelID: "gpt-live", InputMicroPerMillion: 2_000_000, OutputMicroPerMillion: 4_000_000},
+	})
+	chGem, err := admSvc.CreateChannel(ctx, admActor, admin.CreateChannelInput{
+		Name:          "gem-live",
+		Protocol:      channel.ProtocolGemini,
+		BaseURL:       upSrv.URL,
+		APIKey:        "sk-up-gem",
+		Models:        []string{"gemini-alias"},
+		Weight:        25,
+		ModelMapping:  map[string]string{"gemini-alias": "gemini-live-real"},
+		SupportsUsage: true,
+		Priority:      1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chEmb, err := admSvc.CreateChannel(ctx, admActor, admin.CreateChannelInput{
+		Name: "oai-emb-live", Protocol: channel.ProtocolOpenAI, BaseURL: upSrv.URL, APIKey: "sk-up-emb",
+		Models: []string{"gpt-live", "text-embedding-3-small"}, Weight: 10, SupportsUsage: true, Priority: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = admSvc.ReplaceGroupChannels(ctx, admActor, gPub.ID, []int64{chGem.ID, chEmb.ID})
+
+	// 9b. 系统设置热更新 & 公开站点/定价校验
+	optsBody := fmt.Sprintf(`{"site_name":"LiveCloud","site_notice":"PG Active","register_enabled":true,"register_require_email":true,"register_require_invite":false,"register_default_group_id":%d,"register_gift_micro":200000,"register_ip_limit_per_hour":2,"register_gift_max_per_ip_day":1,"aff_enabled":true,"aff_commission_permille":100}`, gPub.ID)
+	rOpt := httptest.NewRequest(http.MethodPut, "/admin/v1/options", strings.NewReader(optsBody))
+	rOpt.AddCookie(admCookie)
+	wOpt := httptest.NewRecorder()
+	handler.ServeHTTP(wOpt, rOpt)
+	if wOpt.Code != 200 {
+		t.Fatalf("PUT /admin/v1/options failed: %d %s", wOpt.Code, wOpt.Body.String())
+	}
+
+	rPubP := httptest.NewRequest(http.MethodGet, "/console/pricing", nil)
+	wPubP := httptest.NewRecorder()
+	handler.ServeHTTP(wPubP, rPubP)
+	if wPubP.Code != 200 || !strings.Contains(wPubP.Body.String(), "gemini-alias") {
+		t.Fatalf("GET /console/pricing failed: %d %s", wPubP.Code, wPubP.Body.String())
+	}
+
+	// 9c. 自助注册防薅 + 同 IP 每小时限流 + 邮箱登录 + 改密
+	rRg1 := httptest.NewRequest(http.MethodPost, "/console/register", strings.NewReader(`{"name":"pg_u1","email":"pgu1@example.com","password":"password123"}`))
+	rRg1.RemoteAddr = "203.0.113.99:1001"
+	wRg1 := httptest.NewRecorder()
+	handler.ServeHTTP(wRg1, rRg1)
+	if wRg1.Code != http.StatusCreated {
+		t.Fatalf("PG register user1 failed: %d %s", wRg1.Code, wRg1.Body.String())
+	}
+	var rg1 struct {
+		CustomerID int64  `json:"customer_id"`
+		AffCode    string `json:"aff_code"`
+		GiftMicro  int64  `json:"gift_micro"`
+	}
+	_ = json.Unmarshal(wRg1.Body.Bytes(), &rg1)
+	if rg1.GiftMicro != 200_000 || rg1.AffCode == "" {
+		t.Fatalf("unexpected PG reg1: %+v", rg1)
+	}
+
+	rRg2 := httptest.NewRequest(http.MethodPost, "/console/register", strings.NewReader(fmt.Sprintf(`{"name":"pg_u2","email":"pgu2@example.com","password":"password123","invite_code":%q}`, rg1.AffCode)))
+	rRg2.RemoteAddr = "203.0.113.99:1002"
+	wRg2 := httptest.NewRecorder()
+	handler.ServeHTTP(wRg2, rRg2)
+	if wRg2.Code != http.StatusCreated || !strings.Contains(wRg2.Body.String(), `"gift_micro":0`) {
+		t.Fatalf("PG register user2 anti-abuse gift check failed: %d %s", wRg2.Code, wRg2.Body.String())
+	}
+	var rg2 struct {
+		CustomerID int64 `json:"customer_id"`
+	}
+	_ = json.Unmarshal(wRg2.Body.Bytes(), &rg2)
+	u2Sess := wRg2.Result().Cookies()[0]
+
+	rRg3 := httptest.NewRequest(http.MethodPost, "/console/register", strings.NewReader(`{"name":"pg_u3","email":"pgu3@example.com","password":"password123"}`))
+	rRg3.RemoteAddr = "203.0.113.99:1003"
+	wRg3 := httptest.NewRecorder()
+	handler.ServeHTTP(wRg3, rRg3)
+	if wRg3.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on 3rd PG registration from same IP, got %d", wRg3.Code)
+	}
+
+	rEmLogin := httptest.NewRequest(http.MethodPost, "/console/login", strings.NewReader(`{"name":"pgu1@example.com","password":"password123"}`))
+	wEmLogin := httptest.NewRecorder()
+	handler.ServeHTTP(wEmLogin, rEmLogin)
+	if wEmLogin.Code != 200 {
+		t.Fatalf("PG login by email failed: %d %s", wEmLogin.Code, wEmLogin.Body.String())
+	}
+
+	// 9d. 批量卡密生成 + 客户兑换 + Redis余额与Aff返利同步
+	rGen := httptest.NewRequest(http.MethodPost, "/admin/v1/redemptions", strings.NewReader(`{"name":"pg-promo","amount_yuan":"5.00","count":1}`))
+	rGen.AddCookie(admCookie)
+	wGen := httptest.NewRecorder()
+	handler.ServeHTTP(wGen, rGen)
+	if wGen.Code != http.StatusCreated {
+		t.Fatalf("PG generate redemption failed: %d %s", wGen.Code, wGen.Body.String())
+	}
+	var genR struct {
+		Items []ports.RedemptionCode `json:"items"`
+	}
+	_ = json.Unmarshal(wGen.Body.Bytes(), &genR)
+
+	rRed := httptest.NewRequest(http.MethodPost, "/console/redeem", strings.NewReader(fmt.Sprintf(`{"code":%q}`, genR.Items[0].Code)))
+	rRed.AddCookie(u2Sess)
+	wRed := httptest.NewRecorder()
+	handler.ServeHTTP(wRed, rRed)
+	if wRed.Code != 200 || !strings.Contains(wRed.Body.String(), `"balance_micro":5000000`) || !strings.Contains(wRed.Body.String(), `"aff_reward_micro":500000`) {
+		t.Fatalf("PG redeem failed: %d %s", wRed.Code, wRed.Body.String())
+	}
+	if rBal1, bErr := rdb.Balance(ctx, rg1.CustomerID); bErr != nil || rBal1 != 700_000 { // 200_000 gift + 500_000 aff
+		t.Fatalf("expected inviter Redis balance 700000 after redeem aff reward, got %d err=%v", rBal1, bErr)
+	}
+
+	// 9e. 单令牌独立限额 + 白名单 + Gemini 模型映射 + Embeddings + 渠道真实测试
+	u2TokRes := httptest.NewRecorder()
+	rNewTok := httptest.NewRequest(http.MethodPost, "/console/tokens", strings.NewReader(`{"name":"pg-capped","quota_limit_micro":20,"models":["gemini-alias","text-embedding-3-small"],"allow_ips":["10.88.0.0/24"]}`))
+	rNewTok.AddCookie(u2Sess)
+	handler.ServeHTTP(u2TokRes, rNewTok)
+	if u2TokRes.Code != http.StatusCreated {
+		t.Fatalf("PG create extended token failed: %d %s", u2TokRes.Code, u2TokRes.Body.String())
+	}
+	var createdTok struct {
+		Token  struct{ ID int64 `json:"token_id"` } `json:"token"`
+		Secret string `json:"secret"`
+	}
+	_ = json.Unmarshal(u2TokRes.Body.Bytes(), &createdTok)
+
+	// GET /v1/models filtered by token whitelist
+	rM := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	rM.RemoteAddr = "127.0.0.1:1234"
+	rM.Header.Set("X-Forwarded-For", "10.88.0.9")
+	rM.Header.Set("Authorization", "Bearer "+createdTok.Secret)
+	wM := httptest.NewRecorder()
+	handler.ServeHTTP(wM, rM)
+	if wM.Code != 200 || !strings.Contains(wM.Body.String(), "gemini-alias") || strings.Contains(wM.Body.String(), "gpt-live") {
+		t.Fatalf("PG GET /v1/models whitelist mismatch: %d %s", wM.Code, wM.Body.String())
+	}
+
+	// Gemini native call (12*1 + 8*2 = 28 micro >= 20 token cap -> next call rejected with 402!)
+	rGem := httptest.NewRequest(http.MethodPost, "/v1beta/models/gemini-alias:generateContent?key="+createdTok.Secret, strings.NewReader(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`))
+	rGem.RemoteAddr = "127.0.0.1:1234"
+	rGem.Header.Set("X-Forwarded-For", "10.88.0.9")
+	wGem := httptest.NewRecorder()
+	handler.ServeHTTP(wGem, rGem)
+	if wGem.Code != 200 || !strings.Contains(wGem.Body.String(), "gemini-pg-ok") {
+		t.Fatalf("PG Gemini call failed: %d %s", wGem.Code, wGem.Body.String())
+	}
+	tokAfterUse, _ := pgStore.Tokens().GetByID(ctx, createdTok.Token.ID)
+	if tokAfterUse.UsedMicro <= 0 {
+		t.Fatalf("expected PG tokens.used_micro > 0 after call, got %d", tokAfterUse.UsedMicro)
+	}
+
+	// 2nd call hits token independent quota cap (402)
+	rEmbOver := httptest.NewRequest(http.MethodPost, "/v1/embeddings", strings.NewReader(`{"model":"text-embedding-3-small","input":"test"}`))
+	rEmbOver.RemoteAddr = "127.0.0.1:1234"
+	rEmbOver.Header.Set("X-Forwarded-For", "10.88.0.9")
+	rEmbOver.Header.Set("Authorization", "Bearer "+createdTok.Secret)
+	wEmbOver := httptest.NewRecorder()
+	handler.ServeHTTP(wEmbOver, rEmbOver)
+	if wEmbOver.Code != http.StatusPaymentRequired {
+		t.Fatalf("expected 402 on exhausted token quota against real PG/Redis, got %d %s", wEmbOver.Code, wEmbOver.Body.String())
+	}
+
+	// Unlimited token executes /v1/embeddings (200) verifying PG call_records protocol constraint
+	_, secUnlim, err := admSvc.CreateTokenExtended(ctx, admin.CreateTokenInput{
+		OwnerID: rg2.CustomerID, Name: "pg-unlim", GroupIDs: []int64{gPub.ID},
+	}, admin.Actor{CustomerID: rg2.CustomerID, Role: customer.RoleCustomer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rEmbOK := httptest.NewRequest(http.MethodPost, "/v1/embeddings", strings.NewReader(`{"model":"text-embedding-3-small","input":"hello"}`))
+	rEmbOK.Header.Set("Authorization", "Bearer "+secUnlim)
+	wEmbOK := httptest.NewRecorder()
+	handler.ServeHTTP(wEmbOK, rEmbOK)
+	if wEmbOK.Code != 200 || !strings.Contains(wEmbOK.Body.String(), `"embedding"`) {
+		t.Fatalf("PG /v1/embeddings call failed: %d %s", wEmbOK.Code, wEmbOK.Body.String())
+	}
+
+	// Channel real test endpoint
+	rChTest := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/admin/v1/channels/%d/test", chGem.ID), strings.NewReader(`{"model":"gemini-alias"}`))
+	rChTest.AddCookie(admCookie)
+	wChTest := httptest.NewRecorder()
+	handler.ServeHTTP(wChTest, rChTest)
+	if wChTest.Code != 200 || !strings.Contains(wChTest.Body.String(), `"ok":true`) || !strings.Contains(wChTest.Body.String(), `"gemini-live-real"`) {
+		t.Fatalf("PG TestChannelModel failed: %d %s", wChTest.Code, wChTest.Body.String())
 	}
 }
 

@@ -79,17 +79,29 @@ func (s *Server) BuildRoutes() []Route {
 		{Method: http.MethodGet, Path: "/readyz", Auth: "public", Handler: s.handleReadyz},
 
 		// Protocol entrypoints (API key auth inside gateway)
+		{Method: http.MethodGet, Path: "/v1/models", Auth: "customer", Handler: s.handleListModels},
+		{Method: http.MethodGet, Path: "/openai/v1/models", Auth: "customer", Handler: s.handleListModels},
+		{Method: http.MethodPost, Path: "/v1/chat/completions", Auth: "customer", Handler: s.handleProtocol(protocol.KindOpenAIChat)},
+		{Method: http.MethodPost, Path: "/v1/responses", Auth: "customer", Handler: s.handleProtocol(protocol.KindOpenAIResponses)},
+		{Method: http.MethodPost, Path: "/v1/messages", Auth: "customer", Handler: s.handleProtocol(protocol.KindAnthropicMessages)},
+		{Method: http.MethodPost, Path: "/v1/embeddings", Auth: "customer", Handler: s.handleProtocol(protocol.KindOpenAIEmbeddings)},
 		{Method: http.MethodPost, Path: "/anthropic/v1/messages", Auth: "customer", Handler: s.handleProtocol(protocol.KindAnthropicMessages)},
 		{Method: http.MethodPost, Path: "/openai/v1/chat/completions", Auth: "customer", Handler: s.handleProtocol(protocol.KindOpenAIChat)},
 		{Method: http.MethodPost, Path: "/openai/v1/responses", Auth: "customer", Handler: s.handleProtocol(protocol.KindOpenAIResponses)},
+		{Method: http.MethodPost, Path: "/openai/v1/embeddings", Auth: "customer", Handler: s.handleProtocol(protocol.KindOpenAIEmbeddings)},
+		{Method: http.MethodPost, Path: "/v1beta/models/{action...}", Auth: "customer", Handler: s.handleGemini},
 	}
 	if c != nil {
 		routes = append(routes,
-			// Console auth
+			// Public site metadata, pricing, registration & login
+			Route{Method: http.MethodGet, Path: "/console/site", Auth: "public", Handler: c.SiteInfo},
+			Route{Method: http.MethodGet, Path: "/console/pricing", Auth: "public", Handler: c.PublicPricing},
+			Route{Method: http.MethodPost, Path: "/console/register", Auth: "public", Handler: c.Register},
 			Route{Method: http.MethodPost, Path: "/console/login", Auth: "public", Handler: c.Login},
 			Route{Method: http.MethodPost, Path: "/console/logout", Auth: "public", Handler: c.Logout},
 
 			// Customer console (strictly scoped to session customer_id)
+			Route{Method: http.MethodPost, Path: "/console/password", Auth: "customer", Handler: c.RequireAuth(false, c.ChangePassword)},
 			Route{Method: http.MethodGet, Path: "/console/me", Auth: "customer", Handler: c.RequireAuth(false, c.Me)},
 			Route{Method: http.MethodGet, Path: "/console/balance", Auth: "customer", Handler: c.RequireAuth(false, c.Balance)},
 			Route{Method: http.MethodGet, Path: "/console/bills", Auth: "customer", Handler: c.RequireAuth(false, c.Bills)},
@@ -97,11 +109,19 @@ func (s *Server) BuildRoutes() []Route {
 			Route{Method: http.MethodGet, Path: "/console/ledger", Auth: "customer", Handler: c.RequireAuth(false, c.LedgerList)},
 			Route{Method: http.MethodGet, Path: "/console/groups", Auth: "customer", Handler: c.RequireAuth(false, c.CustomerGroups)},
 			Route{Method: http.MethodGet, Path: "/console/stats", Auth: "customer", Handler: c.RequireAuth(false, c.CustomerStats)},
+			Route{Method: http.MethodGet, Path: "/console/aff", Auth: "customer", Handler: c.RequireAuth(false, c.AffInfo)},
+			Route{Method: http.MethodPost, Path: "/console/redeem", Auth: "customer", Handler: c.RequireAuth(false, c.Redeem)},
 			Route{Method: http.MethodGet, Path: "/console/tokens", Auth: "customer", Handler: c.RequireAuth(false, c.ListTokens)},
 			Route{Method: http.MethodPost, Path: "/console/tokens", Auth: "customer", Handler: c.RequireAuth(false, c.CreateToken)},
+			Route{Method: http.MethodPatch, Path: "/console/tokens/{id}", Auth: "customer", Handler: c.RequireAuth(false, c.UpdateMyToken)},
 			Route{Method: http.MethodPost, Path: "/console/tokens/{id}/revoke", Auth: "customer", Handler: c.RequireAuth(false, c.RevokeMyToken)},
 
 			// Admin API (strictly separated prefix /admin/v1/* + role=admin)
+			Route{Method: http.MethodGet, Path: "/admin/v1/options", Auth: "admin", Handler: c.RequireAuth(true, c.AdminGetOptions)},
+			Route{Method: http.MethodPut, Path: "/admin/v1/options", Auth: "admin", Handler: c.RequireAuth(true, c.AdminUpdateOptions)},
+			Route{Method: http.MethodGet, Path: "/admin/v1/redemptions", Auth: "admin", Handler: c.RequireAuth(true, c.AdminListRedemptions)},
+			Route{Method: http.MethodPost, Path: "/admin/v1/redemptions", Auth: "admin", Handler: c.RequireAuth(true, c.AdminGenerateRedemptions)},
+			Route{Method: http.MethodPost, Path: "/admin/v1/redemptions/{id}/disable", Auth: "admin", Handler: c.RequireAuth(true, c.AdminDisableRedemption)},
 			Route{Method: http.MethodGet, Path: "/admin/v1/stats/overview", Auth: "admin", Handler: c.RequireAuth(true, c.AdminStatsOverview)},
 			Route{Method: http.MethodGet, Path: "/admin/v1/bills", Auth: "admin", Handler: c.RequireAuth(true, c.AdminSearchBills)},
 			Route{Method: http.MethodGet, Path: "/admin/v1/customers", Auth: "admin", Handler: c.RequireAuth(true, c.AdminListCustomers)},
@@ -128,6 +148,7 @@ func (s *Server) BuildRoutes() []Route {
 			Route{Method: http.MethodPost, Path: "/admin/v1/channels", Auth: "admin", Handler: c.RequireAuth(true, c.AdminCreateChannel)},
 			Route{Method: http.MethodPatch, Path: "/admin/v1/channels/{id}", Auth: "admin", Handler: c.RequireAuth(true, c.AdminUpdateChannel)},
 			Route{Method: http.MethodPost, Path: "/admin/v1/channels/{id}/probe", Auth: "admin", Handler: c.RequireAuth(true, c.AdminProbeChannel)},
+			Route{Method: http.MethodPost, Path: "/admin/v1/channels/{id}/test", Auth: "admin", Handler: c.RequireAuth(true, c.AdminTestChannel)},
 			Route{Method: http.MethodPost, Path: "/admin/v1/channels/{id}/health", Auth: "admin", Handler: c.RequireAuth(true, c.AdminSetChannelHealth)},
 			Route{Method: http.MethodPost, Path: "/admin/v1/channels/{id}/rotate-key", Auth: "admin", Handler: c.RequireAuth(true, c.AdminRotateChannelKey)},
 			Route{Method: http.MethodPost, Path: "/admin/v1/master-key/rotate", Auth: "admin", Handler: c.RequireAuth(true, c.AdminRotateMasterKey)},
@@ -150,6 +171,8 @@ func (s *Server) Handler() (http.Handler, error) {
 		apiMux.HandleFunc(rt.Method+" "+rt.Path, rt.Handler)
 	}
 	// API 子路由组自带 404 信封，禁止被静态页面兜底吞掉
+	apiMux.HandleFunc("/v1/", s.apiNotFound(protocol.KindOpenAIChat))
+	apiMux.HandleFunc("/v1beta/", s.apiNotFound(protocol.KindGeminiGenerate))
 	apiMux.HandleFunc("/anthropic/", s.apiNotFound(protocol.KindAnthropicMessages))
 	apiMux.HandleFunc("/openai/", s.apiNotFound(protocol.KindOpenAIChat))
 	apiMux.HandleFunc("/console/", s.consoleNotFound)
@@ -180,6 +203,8 @@ func (s *Server) Handler() (http.Handler, error) {
 
 func isAPIPrefix(p string) bool {
 	return p == "/healthz" || p == "/readyz" ||
+		strings.HasPrefix(p, "/v1/") ||
+		strings.HasPrefix(p, "/v1beta/") ||
 		strings.HasPrefix(p, "/anthropic/") ||
 		strings.HasPrefix(p, "/openai/") ||
 		strings.HasPrefix(p, "/console/") ||
@@ -286,79 +311,145 @@ func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 func extractAPIKey(kind protocol.Kind, r *http.Request) string {
-	if kind == protocol.KindAnthropicMessages {
+	switch kind {
+	case protocol.KindAnthropicMessages:
 		if k := strings.TrimSpace(r.Header.Get("x-api-key")); k != "" {
 			return k
 		}
+	case protocol.KindGeminiGenerate:
+		if k := strings.TrimSpace(r.Header.Get("x-goog-api-key")); k != "" {
+			return k
+		}
+		auth := strings.TrimSpace(r.Header.Get("Authorization"))
+		if strings.HasPrefix(strings.ToLower(auth), "bearer ") {
+			return strings.TrimSpace(auth[7:])
+		}
+		if k := strings.TrimSpace(r.URL.Query().Get("key")); k != "" {
+			return k
+		}
+		return strings.TrimSpace(r.Header.Get("x-api-key"))
 	}
 	auth := strings.TrimSpace(r.Header.Get("Authorization"))
 	if strings.HasPrefix(strings.ToLower(auth), "bearer ") {
 		return strings.TrimSpace(auth[7:])
 	}
-	return strings.TrimSpace(r.Header.Get("x-api-key"))
+	if k := strings.TrimSpace(r.Header.Get("x-api-key")); k != "" {
+		return k
+	}
+	return strings.TrimSpace(r.Header.Get("x-goog-api-key"))
+}
+
+func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
+	reqID := RequestIDFromContext(r.Context())
+	if s.Gateway == nil {
+		s.writeProtoErr(w, protocol.KindOpenAIChat, shared.ErrBusy, reqID)
+		return
+	}
+	apiKey := extractAPIKey(protocol.KindOpenAIChat, r)
+	if apiKey == "" {
+		s.writeProtoErr(w, protocol.KindOpenAIChat, shared.NewSafeError(shared.ErrUnauthorized, "缺少 API 令牌"), reqID)
+		return
+	}
+	models, err := s.Gateway.ListAuthorizedModels(r.Context(), apiKey, s.ClientIP(r))
+	if err != nil {
+		s.writeProtoErr(w, protocol.KindOpenAIChat, err, reqID)
+		return
+	}
+	type modelObj struct {
+		ID      string `json:"id"`
+		Object  string `json:"object"`
+		OwnedBy string `json:"owned_by"`
+	}
+	data := make([]modelObj, 0, len(models))
+	for _, m := range models {
+		data = append(data, modelObj{ID: m, Object: "model", OwnedBy: "relay-gateway"})
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"object": "list",
+		"data":   data,
+	})
+}
+
+func (s *Server) handleGemini(w http.ResponseWriter, r *http.Request) {
+	reqID := RequestIDFromContext(r.Context())
+	action := strings.TrimSpace(r.PathValue("action"))
+	modelHint, streamHint, ok := protocol.ExtractGeminiPathModelAndStream(action)
+	if !ok {
+		s.writeProtoErr(w, protocol.KindGeminiGenerate, shared.NewSafeError(shared.ErrNotFound, "不支持的 Gemini 接口动作（仅支持 :generateContent 与 :streamGenerateContent）"), reqID)
+		return
+	}
+	s.dispatchProtocol(w, r, protocol.KindGeminiGenerate, modelHint, streamHint)
 }
 
 func (s *Server) handleProtocol(kind protocol.Kind) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		reqID := RequestIDFromContext(r.Context())
-		if s.Gateway == nil {
-			s.writeProtoErr(w, kind, shared.ErrBusy, reqID)
-			return
-		}
-		apiKey := extractAPIKey(kind, r)
-		if apiKey == "" {
-			s.writeProtoErr(w, kind, shared.NewSafeError(shared.ErrUnauthorized, "缺少 API 令牌"), reqID)
-			return
-		}
-		maxBytes := s.MaxBodyBytes
-		if maxBytes <= 0 {
-			maxBytes = 10 << 20
-		}
-		payload, err := io.ReadAll(io.LimitReader(r.Body, maxBytes+1))
-		if err != nil || int64(len(payload)) > maxBytes {
-			s.writeProtoErr(w, kind, shared.NewSafeError(shared.ErrInvalidRequest, "请求体过大或读取失败"), reqID)
-			return
-		}
-
-		flusher, _ := w.(http.Flusher)
-		headersWritten := false
-
-		resp, err := s.Gateway.Handle(r.Context(), gateway.HandleRequest{
-			RequestID: reqID,
-			APIKey:    apiKey,
-			Kind:      kind,
-			Payload:   payload,
-			ClientIP:  s.ClientIP(r),
-			OnRawEvent: func(raw []byte) error {
-				if !headersWritten {
-					w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
-					w.Header().Set("Cache-Control", "no-cache")
-					w.Header().Set("Connection", "keep-alive")
-					w.WriteHeader(http.StatusOK)
-					headersWritten = true
-				}
-				if _, wErr := w.Write(raw); wErr != nil {
-					return wErr
-				}
-				if flusher != nil {
-					flusher.Flush()
-				}
-				return nil
-			},
-		})
-		if err != nil {
-			if !headersWritten {
-				s.writeProtoErr(w, kind, err, reqID)
-			}
-			return
-		}
-		if resp.Stream {
-			return
-		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(resp.Body)
+		s.dispatchProtocol(w, r, kind, "", false)
 	}
+}
+
+func (s *Server) dispatchProtocol(w http.ResponseWriter, r *http.Request, kind protocol.Kind, modelHint string, streamHint bool) {
+	reqID := RequestIDFromContext(r.Context())
+	if s.Gateway == nil {
+		s.writeProtoErr(w, kind, shared.ErrBusy, reqID)
+		return
+	}
+	apiKey := extractAPIKey(kind, r)
+	if apiKey == "" {
+		s.writeProtoErr(w, kind, shared.NewSafeError(shared.ErrUnauthorized, "缺少 API 令牌"), reqID)
+		return
+	}
+	maxBytes := s.MaxBodyBytes
+	if maxBytes <= 0 {
+		maxBytes = 10 << 20
+	}
+	payload, err := io.ReadAll(io.LimitReader(r.Body, maxBytes+1))
+	if err != nil || int64(len(payload)) > maxBytes {
+		s.writeProtoErr(w, kind, shared.NewSafeError(shared.ErrInvalidRequest, "请求体过大或读取失败"), reqID)
+		return
+	}
+
+	flusher, _ := w.(http.Flusher)
+	headersWritten := false
+
+	resp, err := s.Gateway.Handle(r.Context(), gateway.HandleRequest{
+		RequestID:  reqID,
+		APIKey:     apiKey,
+		Kind:       kind,
+		ModelHint:  modelHint,
+		StreamHint: streamHint,
+		Payload:    payload,
+		ClientIP:   s.ClientIP(r),
+		OnRawEvent: func(raw []byte) error {
+			if !headersWritten {
+				w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-cache")
+				w.Header().Set("Connection", "keep-alive")
+				w.WriteHeader(http.StatusOK)
+				headersWritten = true
+			}
+			if _, wErr := w.Write(raw); wErr != nil {
+				return wErr
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		if !headersWritten {
+			s.writeProtoErr(w, kind, err, reqID)
+		}
+		return
+	}
+	if resp.Stream {
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(resp.Body)
 }
 
 func (s *Server) writeProtoErr(w http.ResponseWriter, kind protocol.Kind, err error, reqID requestid.ID) {

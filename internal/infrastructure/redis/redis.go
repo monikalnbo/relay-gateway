@@ -78,6 +78,9 @@ func infZKey(tid int64) string         { return fmt.Sprintf("rg:inflight_z:%d", 
 func resKey(cid int64) string          { return fmt.Sprintf("rg:reserve:%d", cid) }
 func resTotKey(cid int64) string       { return fmt.Sprintf("rg:reserve_total:%d", cid) }
 func resZKey(cid int64) string         { return fmt.Sprintf("rg:reserve_z:%d", cid) }
+func tokResKey(tid int64) string       { return fmt.Sprintf("rg:tok_reserve:%d", tid) }
+func tokResTotKey(tid int64) string    { return fmt.Sprintf("rg:tok_reserve_total:%d", tid) }
+func tokResZKey(tid int64) string      { return fmt.Sprintf("rg:tok_reserve_z:%d", tid) }
 func dirtyKey(cid int64) string        { return fmt.Sprintf("rg:sync_dirty:%d", cid) }
 func globalPauseKey() string           { return "rg:paused:global" }
 func settledKey(rid string) string     { return "rg:settled:" + rid }
@@ -85,6 +88,10 @@ func tokCacheKey(prefix string) string { return "rg:tok:" + prefix }
 func custVerKey(cid int64) string      { return fmt.Sprintf("rg:cust_ver:%d", cid) }
 
 func (c *Client) TryAdmit(ctx context.Context, reqID requestid.ID, customerID, tokenID int64, estimated money.MicroYuan, concurrencyMax int, arrearsLimitMicro int64) (ports.AdmissionResult, error) {
+	return c.TryAdmitWithToken(ctx, reqID, customerID, tokenID, estimated, concurrencyMax, arrearsLimitMicro, -1)
+}
+
+func (c *Client) TryAdmitWithToken(ctx context.Context, reqID requestid.ID, customerID, tokenID int64, estimated money.MicroYuan, concurrencyMax int, arrearsLimitMicro, tokenRemainMicro int64) (ports.AdmissionResult, error) {
 	if concurrencyMax <= 0 {
 		concurrencyMax = 1
 	}
@@ -101,8 +108,11 @@ func (c *Client) TryAdmit(ctx context.Context, reqID requestid.ID, customerID, t
 		globalPauseKey(),
 		resZKey(customerID),
 	}
+	if tokenRemainMicro >= 0 && tokenID > 0 {
+		keys = append(keys, tokResKey(tokenID), tokResTotKey(tokenID), tokResZKey(tokenID))
+	}
 	nowUnix := time.Now().UTC().Unix()
-	res, err := c.admissionLua.Run(ctx, c.rdb, keys, reqID.String(), estimated.Int64(), concurrencyMax, arrearsLimitMicro, nowUnix, lease).Int()
+	res, err := c.admissionLua.Run(ctx, c.rdb, keys, reqID.String(), estimated.Int64(), concurrencyMax, arrearsLimitMicro, nowUnix, lease, tokenRemainMicro).Int()
 	if err != nil {
 		return ports.AdmitPaused, err
 	}
@@ -116,6 +126,9 @@ func (c *Client) Release(ctx context.Context, reqID requestid.ID, customerID, to
 		resTotKey(customerID),
 		resZKey(customerID),
 	}
+	if tokenID > 0 {
+		keys = append(keys, tokResKey(tokenID), tokResTotKey(tokenID), tokResZKey(tokenID))
+	}
 	return c.releaseLua.Run(ctx, c.rdb, keys, reqID.String()).Err()
 }
 
@@ -127,6 +140,9 @@ func (c *Client) Deduct(ctx context.Context, reqID requestid.ID, customerID, tok
 		resTotKey(customerID),
 		settledKey(reqID.String()),
 		resZKey(customerID),
+	}
+	if tokenID > 0 {
+		keys = append(keys, tokResKey(tokenID), tokResTotKey(tokenID), tokResZKey(tokenID))
 	}
 	vals, err := c.deductLua.Run(ctx, c.rdb, keys, reqID.String(), cost.Int64(), c.settledTTLSec).Int64Slice()
 	if err != nil {

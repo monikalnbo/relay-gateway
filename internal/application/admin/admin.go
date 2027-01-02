@@ -20,16 +20,18 @@ import (
 
 // Admin 管理用例：客户/分组/令牌/渠道统筹管理、敏感操作二次验密、C1 同步失效缓存、C2 Master Key 轮换、C5 SSRF 校验、审计。
 type Admin struct {
-	Customers ports.CustomerRepository
-	Tokens    ports.TokenRepository
-	Groups    ports.GroupRepository
-	Channels  ports.ChannelRepository
-	Audit     ports.AuditRepository
-	Admission ports.Admission
-	Upstream  ports.Upstream
-	Cipher    ports.KeyCipher
-	Hasher    ports.PasswordHasher
-	GiftMicro money.MicroYuan
+	Customers   ports.CustomerRepository
+	Tokens      ports.TokenRepository
+	Groups      ports.GroupRepository
+	Channels    ports.ChannelRepository
+	Audit       ports.AuditRepository
+	Options     ports.OptionsRepository
+	Redemptions ports.RedemptionRepository
+	Admission   ports.Admission
+	Upstream    ports.Upstream
+	Cipher      ports.KeyCipher
+	Hasher      ports.PasswordHasher
+	GiftMicro   money.MicroYuan
 }
 
 // Actor 发起操作的登录身份。
@@ -106,6 +108,7 @@ func (a *Admin) audit(ctx context.Context, actor Actor, action, targetType, targ
 // CreateCustomerInput 创建客户输入（支持直接分配多分组与备注）。
 type CreateCustomerInput struct {
 	Name     string
+	Email    string
 	Password string
 	Role     customer.Role
 	GroupID  int64
@@ -154,8 +157,13 @@ func (a *Admin) CreateCustomer(ctx context.Context, actor Actor, in CreateCustom
 	if gift < 0 {
 		gift = money.SignupGift
 	}
+	email, err := validateEmail(in.Email, false)
+	if err != nil {
+		return customer.Customer{}, err
+	}
 	c, err := a.Customers.Create(ctx, customer.Customer{
 		Name:         in.Name,
+		Email:        email,
 		PasswordHash: hash,
 		Role:         in.Role,
 		Balance:      gift,
@@ -450,6 +458,8 @@ func (a *Admin) CreateToken(ctx context.Context, ownerID int64, name string, gro
 		GroupIDs:          gids,
 		ConcurrencyMax:    concMax,
 		ArrearsLimitMicro: arrearsLimit,
+		Enabled:           true,
+		QuotaLimitMicro:   -1,
 	})
 	if err != nil {
 		return token.Token{}, "", err
@@ -628,6 +638,8 @@ type CreateChannelInput struct {
 	BaseURL       string
 	APIKey        string
 	Models        []string
+	Weight        int
+	ModelMapping  map[string]string
 	SupportsUsage bool
 	Priority      int
 }
@@ -638,7 +650,7 @@ func (a *Admin) CreateChannel(ctx context.Context, actor Actor, in CreateChannel
 		return channel.Channel{}, err
 	}
 	in.Name = strings.TrimSpace(in.Name)
-	if in.Name == "" || (in.Protocol != channel.ProtocolAnthropic && in.Protocol != channel.ProtocolOpenAI) {
+	if in.Name == "" || (in.Protocol != channel.ProtocolAnthropic && in.Protocol != channel.ProtocolOpenAI && in.Protocol != channel.ProtocolGemini) {
 		return channel.Channel{}, shared.NewSafeError(shared.ErrInvalidRequest, "渠道名称或协议不合法")
 	}
 	if strings.TrimSpace(in.APIKey) == "" {
@@ -657,11 +669,17 @@ func (a *Admin) CreateChannel(ctx context.Context, actor Actor, in CreateChannel
 	if prio <= 0 {
 		prio = 100
 	}
+	weight := in.Weight
+	if weight <= 0 {
+		weight = 10
+	}
 	created, err := a.Channels.Create(ctx, channel.Channel{
 		Name:          in.Name,
 		Protocol:      in.Protocol,
 		BaseURL:       strings.TrimRight(strings.TrimSpace(in.BaseURL), "/"),
 		Models:        in.Models,
+		Weight:        weight,
+		ModelMapping:  in.ModelMapping,
 		SupportsUsage: in.SupportsUsage,
 		Healthy:       true,
 		Priority:      prio,
@@ -675,6 +693,7 @@ func (a *Admin) CreateChannel(ctx context.Context, actor Actor, in CreateChannel
 		"name":           created.Name,
 		"protocol":       created.Protocol,
 		"supports_usage": created.SupportsUsage,
+		"weight":         created.Weight,
 		"key_version":    created.KeyVersion,
 	})
 	created.EncryptedKey = nil
@@ -710,6 +729,12 @@ func (a *Admin) UpdateChannel(ctx context.Context, actor Actor, ch channel.Chann
 	if ch.Priority > 0 {
 		existing.Priority = ch.Priority
 	}
+	if ch.Weight > 0 {
+		existing.Weight = ch.Weight
+	}
+	if ch.ModelMapping != nil {
+		existing.ModelMapping = ch.ModelMapping
+	}
 	existing.SupportsUsage = ch.SupportsUsage
 	if ch.Models != nil {
 		existing.Models = ch.Models
@@ -720,6 +745,7 @@ func (a *Admin) UpdateChannel(ctx context.Context, actor Actor, ch channel.Chann
 	a.audit(ctx, actor, "channel.update", "channel", fmt.Sprintf("%d", existing.ID), map[string]any{
 		"name":           existing.Name,
 		"supports_usage": existing.SupportsUsage,
+		"weight":         existing.Weight,
 	})
 	return nil
 }

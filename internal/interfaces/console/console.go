@@ -28,39 +28,80 @@ import (
 const SessionCookieName = "rg_session"
 
 // loginLimiter 登录防暴力破解滑动窗口限流（按 IP 与 用户名 分别限流）。
+type limiterEntry struct {
+	hits []time.Time
+	last time.Time
+}
+
 type loginLimiter struct {
 	mu       sync.Mutex
-	attempts map[string][]time.Time
+	attempts map[string]limiterEntry
+	lastGC   time.Time
 }
 
 func newLoginLimiter() *loginLimiter {
-	return &loginLimiter{attempts: make(map[string][]time.Time)}
+	return &loginLimiter{
+		attempts: make(map[string]limiterEntry),
+		lastGC:   time.Now(),
+	}
+}
+
+func (l *loginLimiter) gcLocked(now time.Time) {
+	if now.Sub(l.lastGC) < 5*time.Minute && len(l.attempts) < 4096 {
+		return
+	}
+	staleBefore := now.Add(-2 * time.Hour)
+	for k, ent := range l.attempts {
+		if ent.last.Before(staleBefore) || len(ent.hits) == 0 {
+			delete(l.attempts, k)
+		}
+	}
+	// 硬上限兜底防内存无界增长
+	if len(l.attempts) > 8192 {
+		for k := range l.attempts {
+			delete(l.attempts, k)
+			if len(l.attempts) <= 4096 {
+				break
+			}
+		}
+	}
+	l.lastGC = now
 }
 
 func (l *loginLimiter) allow(key string, max int, window time.Duration) bool {
+	if max <= 0 {
+		return true
+	}
 	now := time.Now()
 	cutoff := now.Add(-window)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	prev := l.attempts[key]
-	kept := prev[:0]
-	for _, t := range prev {
+	l.gcLocked(now)
+	ent := l.attempts[key]
+	kept := ent.hits[:0]
+	for _, t := range ent.hits {
 		if t.After(cutoff) {
 			kept = append(kept, t)
 		}
 	}
-	if len(kept) >= max {
-		l.attempts[key] = kept
-		return false
+	if len(kept) == 0 {
+		delete(l.attempts, key)
+		return true
 	}
-	l.attempts[key] = kept
-	return true
+	ent.hits = kept
+	l.attempts[key] = ent
+	return len(kept) < max
 }
 
 func (l *loginLimiter) recordFail(key string) {
+	now := time.Now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.attempts[key] = append(l.attempts[key], time.Now())
+	l.gcLocked(now)
+	ent := l.attempts[key]
+	ent.hits = append(ent.hits, now)
+	ent.last = now
+	l.attempts[key] = ent
 }
 
 func (l *loginLimiter) clear(key string) {
@@ -78,6 +119,8 @@ type Handler struct {
 	Ledger       ports.LedgerRepository
 	Stats        ports.StatsRepository
 	Audit        ports.AuditRepository
+	Options      ports.OptionsRepository
+	Redemptions  ports.RedemptionRepository
 	Admission    ports.Admission
 	Queue        ports.PendingQueue
 	Admin        *admin.Admin
@@ -93,6 +136,8 @@ type Handler struct {
 
 	limiterOnce sync.Once
 	limiter     *loginLimiter
+	regLimOnce  sync.Once
+	regLim      *loginLimiter
 }
 
 func (h *Handler) getLimiter() *loginLimiter {
@@ -100,6 +145,13 @@ func (h *Handler) getLimiter() *loginLimiter {
 		h.limiter = newLoginLimiter()
 	})
 	return h.limiter
+}
+
+func (h *Handler) getRegisterLimiter() *loginLimiter {
+	h.regLimOnce.Do(func() {
+		h.regLim = newLoginLimiter()
+	})
+	return h.regLim
 }
 
 type authCtxKey struct{}
@@ -252,22 +304,53 @@ func (h *Handler) writeErr(w http.ResponseWriter, r *http.Request, err error) {
 // Public Auth (with login rate limiter)
 // ---------------------------------------------------------------------------
 
+func (h *Handler) issueSessionCookie(w http.ResponseWriter, cust customer.Customer) error {
+	ttl := h.SessionTTL
+	if ttl <= 0 {
+		ttl = 24 * time.Hour
+	}
+	exp := time.Now().UTC().Add(ttl)
+	tok, err := h.Signer.Sign(ports.SessionClaims{
+		CustomerID:   cust.ID,
+		Role:         cust.Role,
+		TokenVersion: cust.TokenVersion,
+		ExpiresAt:    exp.Unix(),
+	})
+	if err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     SessionCookieName,
+		Value:    tok,
+		Path:     "/",
+		Expires:  exp,
+		HttpOnly: true,
+		Secure:   h.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+	return nil
+}
+
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name     string `json:"name"`
+		Login    string `json:"login"`
 		Password string `json:"password"`
 	}
 	if !h.decodeJSON(w, r, &in) {
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
+	loginID := strings.TrimSpace(in.Name)
+	if loginID == "" {
+		loginID = strings.TrimSpace(in.Login)
+	}
 	ip := h.clientIP(r)
 	lim := h.getLimiter()
 	ipKey := "ip:" + ip
-	userKey := "user:" + ip + ":" + in.Name
+	userKey := "user:" + ip + ":" + strings.ToLower(loginID)
 	if !lim.allow(ipKey, 20, 5*time.Minute) || !lim.allow(userKey, 8, 5*time.Minute) {
 		if h.Metrics != nil {
-			h.Metrics.RecordAlert("warn", "login_rate_limited", "登录失败次数过多触发限流: "+in.Name)
+			h.Metrics.RecordAlert("warn", "login_rate_limited", "登录失败次数过多触发限流: "+loginID)
 		}
 		h.writeJSON(w, http.StatusTooManyRequests, map[string]any{
 			"error": map[string]any{
@@ -279,7 +362,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cust, err := h.Customers.GetByName(r.Context(), in.Name)
+	cust, err := h.Customers.GetByLogin(r.Context(), loginID)
 	if err != nil {
 		lim.recordFail(ipKey)
 		lim.recordFail(userKey)
@@ -298,30 +381,10 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	lim.clear(userKey)
 
-	ttl := h.SessionTTL
-	if ttl <= 0 {
-		ttl = 24 * time.Hour
-	}
-	exp := time.Now().UTC().Add(ttl)
-	tok, err := h.Signer.Sign(ports.SessionClaims{
-		CustomerID:   cust.ID,
-		Role:         cust.Role,
-		TokenVersion: cust.TokenVersion,
-		ExpiresAt:    exp.Unix(),
-	})
-	if err != nil {
+	if err := h.issueSessionCookie(w, cust); err != nil {
 		h.writeErr(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     SessionCookieName,
-		Value:    tok,
-		Path:     "/",
-		Expires:  exp,
-		HttpOnly: true,
-		Secure:   h.CookieSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
 	h.writeJSON(w, http.StatusOK, customerDTO(cust))
 }
 
@@ -336,6 +399,210 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) loadOptions(ctx context.Context) ports.SystemOptions {
+	opts := ports.DefaultSystemOptions()
+	if h.Options != nil {
+		if loaded, err := h.Options.GetOptions(ctx); err == nil {
+			return loaded
+		}
+	}
+	return opts
+}
+
+func (h *Handler) SiteInfo(w http.ResponseWriter, r *http.Request) {
+	opts := h.loadOptions(r.Context())
+	h.writeJSON(w, http.StatusOK, map[string]any{
+		"site_name":               opts.SiteName,
+		"site_notice":             opts.SiteNotice,
+		"register_enabled":        opts.RegisterEnabled,
+		"register_require_email":  opts.RegisterRequireEmail,
+		"register_require_invite": opts.RegisterRequireInvite,
+		"register_gift_micro":     opts.RegisterGiftMicro,
+		"register_gift_yuan":      money.MicroYuan(opts.RegisterGiftMicro).FormatYuan(),
+		"aff_enabled":             opts.AffEnabled,
+		"aff_commission_permille": opts.AffCommissionPermille,
+	})
+}
+
+func (h *Handler) PublicPricing(w http.ResponseWriter, r *http.Request) {
+	opts := h.loadOptions(r.Context())
+	groups, err := h.Groups.List(r.Context())
+	if err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	outGroups := make([]map[string]any, 0, len(groups))
+	for _, g := range groups {
+		if !g.IsPublic {
+			continue
+		}
+		models := make([]map[string]any, 0, len(g.Models))
+		for _, m := range g.Models {
+			effIn := money.MicroYuan((m.InputMicroPerMillion * g.PriceRatioPermille) / 1000)
+			effOut := money.MicroYuan((m.OutputMicroPerMillion * g.PriceRatioPermille) / 1000)
+			models = append(models, map[string]any{
+				"model_id":                           m.ModelID,
+				"input_micro_per_million":            m.InputMicroPerMillion,
+				"output_micro_per_million":           m.OutputMicroPerMillion,
+				"effective_input_micro_per_million":  effIn,
+				"effective_output_micro_per_million": effOut,
+				"effective_input_yuan_per_million":   effIn.FormatYuan(),
+				"effective_output_yuan_per_million":  effOut.FormatYuan(),
+			})
+		}
+		outGroups = append(outGroups, map[string]any{
+			"group_id":             g.ID,
+			"name":                 g.Name,
+			"description":          g.Description,
+			"price_ratio_permille": g.PriceRatioPermille,
+			"concurrency_max":      g.ConcurrencyMax,
+			"default_max_tokens":   g.DefaultMaxTokens,
+			"models":               models,
+		})
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{
+		"site_name":               opts.SiteName,
+		"aff_enabled":             opts.AffEnabled,
+		"aff_commission_permille": opts.AffCommissionPermille,
+		"groups":                  outGroups,
+	})
+}
+
+func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name       string `json:"name"`
+		Email      string `json:"email"`
+		Password   string `json:"password"`
+		InviteCode string `json:"invite_code"`
+	}
+	if !h.decodeJSON(w, r, &in) {
+		return
+	}
+	opts := h.loadOptions(r.Context())
+	if !opts.RegisterEnabled {
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrForbidden, "当前系统已关闭自助注册，请联系管理员"))
+		return
+	}
+	ip := h.clientIP(r)
+	rLim := h.getRegisterLimiter()
+	regKey := "reg:" + ip
+	spamKey := "reg_spam:" + ip
+	spamCap := 30
+	if opts.RegisterIPLimitPerHr > 0 && opts.RegisterIPLimitPerHr*6 > spamCap {
+		spamCap = opts.RegisterIPLimitPerHr * 6
+	}
+	if (opts.RegisterIPLimitPerHr > 0 && !rLim.allow(regKey, opts.RegisterIPLimitPerHr, time.Hour)) ||
+		!rLim.allow(spamKey, spamCap, time.Hour) {
+		if h.Metrics != nil {
+			h.Metrics.RecordAlert("warn", "register_rate_limited", "同一 IP 注册过于频繁: "+ip)
+		}
+		h.writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error": map[string]any{
+				"code":       "rate_limited",
+				"message":    "同一 IP 短期内注册过多，请稍后再试",
+				"request_id": h.reqID(r),
+			},
+		})
+		return
+	}
+
+	res, err := h.Admin.RegisterCustomer(r.Context(), admin.RegisterInput{
+		Name:       in.Name,
+		Email:      in.Email,
+		Password:   in.Password,
+		InviteCode: in.InviteCode,
+		ClientIP:   ip,
+		RequestID:  h.reqID(r),
+	})
+	if err != nil {
+		rLim.recordFail(spamKey)
+		h.writeErr(w, r, err)
+		return
+	}
+	rLim.recordFail(regKey)
+	rLim.recordFail(spamKey)
+
+	if err := h.issueSessionCookie(w, res.Customer); err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	out := customerDTO(res.Customer)
+	out["gift_micro"] = res.GiftMicro
+	out["gift_yuan"] = res.GiftMicro.FormatYuan()
+	out["register_note"] = res.Note
+	h.writeJSON(w, http.StatusCreated, out)
+}
+
+func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	var in struct {
+		OldPassword string `json:"old_password"`
+		NewPassword string `json:"new_password"`
+	}
+	if !h.decodeJSON(w, r, &in) {
+		return
+	}
+	if err := h.Admin.ChangeMyPassword(r.Context(), h.actor(r, p), in.OldPassword, in.NewPassword); err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	if refreshed, err := h.Customers.GetByID(r.Context(), p.Customer.ID); err == nil {
+		_ = h.issueSessionCookie(w, refreshed)
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) AffInfo(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	opts := h.loadOptions(r.Context())
+	invited, err := h.Customers.ListInvited(r.Context(), p.Customer.ID, 50)
+	if err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	invItems := make([]map[string]any, 0, len(invited))
+	for _, u := range invited {
+		invItems = append(invItems, map[string]any{
+			"customer_id": u.ID,
+			"name":        u.Name,
+			"created_at":  u.CreatedAt,
+		})
+	}
+	ledger, _ := h.Ledger.ListLedger(r.Context(), p.Customer.ID, 100, 0)
+	rewards := make([]map[string]any, 0)
+	for _, it := range ledger {
+		if it.Kind == "aff_reward" {
+			rewards = append(rewards, ledgerDTO(it))
+		}
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{
+		"aff_enabled":             opts.AffEnabled,
+		"aff_commission_permille": opts.AffCommissionPermille,
+		"aff_code":                p.Customer.AffCode,
+		"invited_count":           p.Customer.InvitedCount,
+		"aff_total_micro":         p.Customer.AffTotal,
+		"aff_total_yuan":          p.Customer.AffTotal.FormatYuan(),
+		"invited_users":           invItems,
+		"rewards":                 rewards,
+	})
+}
+
+func (h *Handler) Redeem(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	var in struct {
+		Code string `json:"code"`
+	}
+	if !h.decodeJSON(w, r, &in) {
+		return
+	}
+	res, err := h.Admin.RedeemCode(r.Context(), h.actor(r, p), in.Code)
+	if err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, res)
 }
 
 // ---------------------------------------------------------------------------
@@ -441,6 +708,7 @@ func (h *Handler) CustomerGroups(w http.ResponseWriter, r *http.Request) {
 			"group_id":             g.ID,
 			"name":                 g.Name,
 			"description":          g.Description,
+			"is_public":            g.IsPublic,
 			"is_primary":           g.ID == p.Customer.GroupID,
 			"price_ratio_permille": g.PriceRatioPermille,
 			"concurrency_max":      g.ConcurrencyMax,
@@ -483,22 +751,60 @@ func (h *Handler) ListTokens(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
 
+func parseOptionalExpiry(raw *string) (*time.Time, bool, error) {
+	if raw == nil {
+		return nil, false, nil
+	}
+	s := strings.TrimSpace(*raw)
+	if s == "" {
+		return nil, true, nil
+	}
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02"} {
+		if t, err := time.Parse(layout, s); err == nil {
+			utc := t.UTC()
+			return &utc, false, nil
+		}
+	}
+	return nil, false, shared.NewParamError("expired_at", "过期时间格式无效（请使用 RFC3339 或 YYYY-MM-DD HH:MM）")
+}
+
 func (h *Handler) CreateToken(w http.ResponseWriter, r *http.Request) {
 	p, _ := PrincipalFromContext(r.Context())
 	var in struct {
-		Name              string  `json:"name"`
-		GroupIDs          []int64 `json:"group_ids"`
-		ConcurrencyMax    int     `json:"concurrency_max"`
-		ArrearsLimitMicro *int64  `json:"arrears_limit_micro"`
+		Name              string   `json:"name"`
+		GroupIDs          []int64  `json:"group_ids"`
+		Enabled           *bool    `json:"enabled"`
+		ConcurrencyMax    int      `json:"concurrency_max"`
+		ArrearsLimitMicro *int64   `json:"arrears_limit_micro"`
+		QuotaLimitMicro   *int64   `json:"quota_limit_micro"`
+		ExpiredAt         *string  `json:"expired_at"`
+		Models            []string `json:"models"`
+		AllowIPs          []string `json:"allow_ips"`
 	}
 	if !h.decodeJSON(w, r, &in) {
+		return
+	}
+	expAt, _, err := parseOptionalExpiry(in.ExpiredAt)
+	if err != nil {
+		h.writeErr(w, r, err)
 		return
 	}
 	arrears := int64(-1)
 	if in.ArrearsLimitMicro != nil {
 		arrears = *in.ArrearsLimitMicro
 	}
-	created, secret, err := h.Admin.CreateToken(r.Context(), p.Customer.ID, in.Name, in.GroupIDs, in.ConcurrencyMax, arrears, h.actor(r, p))
+	created, secret, err := h.Admin.CreateTokenExtended(r.Context(), admin.CreateTokenInput{
+		OwnerID:           p.Customer.ID,
+		Name:              in.Name,
+		GroupIDs:          in.GroupIDs,
+		Enabled:           in.Enabled,
+		ConcurrencyMax:    in.ConcurrencyMax,
+		ArrearsLimitMicro: arrears,
+		QuotaLimitMicro:   in.QuotaLimitMicro,
+		ExpiredAt:         expAt,
+		Models:            in.Models,
+		AllowIPs:          in.AllowIPs,
+	}, h.actor(r, p))
 	if err != nil {
 		h.writeErr(w, r, err)
 		return
@@ -507,6 +813,55 @@ func (h *Handler) CreateToken(w http.ResponseWriter, r *http.Request) {
 		"token":  tokenDTO(created),
 		"secret": secret,
 	})
+}
+
+func (h *Handler) UpdateMyToken(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrNotFound, "令牌不存在"))
+		return
+	}
+	var in struct {
+		Name              *string  `json:"name"`
+		Enabled           *bool    `json:"enabled"`
+		GroupIDs          []int64  `json:"group_ids"`
+		ConcurrencyMax    *int     `json:"concurrency_max"`
+		ArrearsLimitMicro *int64   `json:"arrears_limit_micro"`
+		QuotaLimitMicro   *int64   `json:"quota_limit_micro"`
+		ExpiredAt         *string  `json:"expired_at"`
+		ClearExpiry       bool     `json:"clear_expiry"`
+		Models            []string `json:"models"`
+		AllowIPs          []string `json:"allow_ips"`
+	}
+	if !h.decodeJSON(w, r, &in) {
+		return
+	}
+	expAt, clearExp, err := parseOptionalExpiry(in.ExpiredAt)
+	if err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	if in.ClearExpiry {
+		clearExp = true
+	}
+	if err := h.Admin.UpdateTokenExtended(r.Context(), h.actor(r, p), admin.UpdateTokenInput{
+		TokenID:           id,
+		Name:              in.Name,
+		Enabled:           in.Enabled,
+		GroupIDs:          in.GroupIDs,
+		ConcurrencyMax:    in.ConcurrencyMax,
+		ArrearsLimitMicro: in.ArrearsLimitMicro,
+		QuotaLimitMicro:   in.QuotaLimitMicro,
+		ExpiredAt:         expAt,
+		ClearExpiry:       clearExp,
+		Models:            in.Models,
+		AllowIPs:          in.AllowIPs,
+	}); err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (h *Handler) RevokeMyToken(w http.ResponseWriter, r *http.Request) {
@@ -603,7 +958,7 @@ func (h *Handler) AdminListCustomers(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]map[string]any, 0, len(list))
 	for _, c := range list {
-		if search != "" && !strings.Contains(strings.ToLower(c.Name), search) && !strings.Contains(strings.ToLower(c.Note), search) {
+		if search != "" && !strings.Contains(strings.ToLower(c.Name), search) && !strings.Contains(strings.ToLower(c.Email), search) && !strings.Contains(strings.ToLower(c.Note), search) {
 			continue
 		}
 		if statusFilter != "" && string(c.Status) != statusFilter {
@@ -711,6 +1066,7 @@ func (h *Handler) AdminCreateCustomer(w http.ResponseWriter, r *http.Request) {
 	p, _ := PrincipalFromContext(r.Context())
 	var in struct {
 		Name     string        `json:"name"`
+		Email    string        `json:"email"`
 		Password string        `json:"password"`
 		Role     customer.Role `json:"role"`
 		GroupID  int64         `json:"group_id"`
@@ -722,6 +1078,7 @@ func (h *Handler) AdminCreateCustomer(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := h.Admin.CreateCustomer(r.Context(), h.actor(r, p), admin.CreateCustomerInput{
 		Name:     in.Name,
+		Email:    in.Email,
 		Password: in.Password,
 		Role:     in.Role,
 		GroupID:  in.GroupID,
@@ -743,12 +1100,13 @@ func (h *Handler) AdminUpdateCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Note string `json:"note"`
+		Note  string  `json:"note"`
+		Email *string `json:"email"`
 	}
 	if !h.decodeJSON(w, r, &in) {
 		return
 	}
-	if err := h.Admin.UpdateCustomerNote(r.Context(), h.actor(r, p), id, in.Note); err != nil {
+	if err := h.Admin.UpdateCustomerProfile(r.Context(), h.actor(r, p), id, in.Note, in.Email); err != nil {
 		h.writeErr(w, r, err)
 		return
 	}
@@ -822,19 +1180,40 @@ func (h *Handler) AdminCreateCustomerToken(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var in struct {
-		Name              string  `json:"name"`
-		GroupIDs          []int64 `json:"group_ids"`
-		ConcurrencyMax    int     `json:"concurrency_max"`
-		ArrearsLimitMicro *int64  `json:"arrears_limit_micro"`
+		Name              string   `json:"name"`
+		GroupIDs          []int64  `json:"group_ids"`
+		Enabled           *bool    `json:"enabled"`
+		ConcurrencyMax    int      `json:"concurrency_max"`
+		ArrearsLimitMicro *int64   `json:"arrears_limit_micro"`
+		QuotaLimitMicro   *int64   `json:"quota_limit_micro"`
+		ExpiredAt         *string  `json:"expired_at"`
+		Models            []string `json:"models"`
+		AllowIPs          []string `json:"allow_ips"`
 	}
 	if !h.decodeJSON(w, r, &in) {
+		return
+	}
+	expAt, _, err := parseOptionalExpiry(in.ExpiredAt)
+	if err != nil {
+		h.writeErr(w, r, err)
 		return
 	}
 	arrears := int64(-1)
 	if in.ArrearsLimitMicro != nil {
 		arrears = *in.ArrearsLimitMicro
 	}
-	created, secret, err := h.Admin.CreateToken(r.Context(), id, in.Name, in.GroupIDs, in.ConcurrencyMax, arrears, h.actor(r, p))
+	created, secret, err := h.Admin.CreateTokenExtended(r.Context(), admin.CreateTokenInput{
+		OwnerID:           id,
+		Name:              in.Name,
+		GroupIDs:          in.GroupIDs,
+		Enabled:           in.Enabled,
+		ConcurrencyMax:    in.ConcurrencyMax,
+		ArrearsLimitMicro: arrears,
+		QuotaLimitMicro:   in.QuotaLimitMicro,
+		ExpiredAt:         expAt,
+		Models:            in.Models,
+		AllowIPs:          in.AllowIPs,
+	}, h.actor(r, p))
 	if err != nil {
 		h.writeErr(w, r, err)
 		return
@@ -850,15 +1229,41 @@ func (h *Handler) AdminUpdateToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name              string  `json:"name"`
-		GroupIDs          []int64 `json:"group_ids"`
-		ConcurrencyMax    *int    `json:"concurrency_max"`
-		ArrearsLimitMicro *int64  `json:"arrears_limit_micro"`
+		Name              *string  `json:"name"`
+		Enabled           *bool    `json:"enabled"`
+		GroupIDs          []int64  `json:"group_ids"`
+		ConcurrencyMax    *int     `json:"concurrency_max"`
+		ArrearsLimitMicro *int64   `json:"arrears_limit_micro"`
+		QuotaLimitMicro   *int64   `json:"quota_limit_micro"`
+		ExpiredAt         *string  `json:"expired_at"`
+		ClearExpiry       bool     `json:"clear_expiry"`
+		Models            []string `json:"models"`
+		AllowIPs          []string `json:"allow_ips"`
 	}
 	if !h.decodeJSON(w, r, &in) {
 		return
 	}
-	if err := h.Admin.UpdateToken(r.Context(), h.actor(r, p), id, in.Name, in.GroupIDs, in.ConcurrencyMax, in.ArrearsLimitMicro); err != nil {
+	expAt, clearExp, err := parseOptionalExpiry(in.ExpiredAt)
+	if err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	if in.ClearExpiry {
+		clearExp = true
+	}
+	if err := h.Admin.UpdateTokenExtended(r.Context(), h.actor(r, p), admin.UpdateTokenInput{
+		TokenID:           id,
+		Name:              in.Name,
+		Enabled:           in.Enabled,
+		GroupIDs:          in.GroupIDs,
+		ConcurrencyMax:    in.ConcurrencyMax,
+		ArrearsLimitMicro: in.ArrearsLimitMicro,
+		QuotaLimitMicro:   in.QuotaLimitMicro,
+		ExpiredAt:         expAt,
+		ClearExpiry:       clearExp,
+		Models:            in.Models,
+		AllowIPs:          in.AllowIPs,
+	}); err != nil {
 		h.writeErr(w, r, err)
 		return
 	}
@@ -969,6 +1374,7 @@ func (h *Handler) AdminListGroups(w http.ResponseWriter, r *http.Request) {
 			"group_id":             g.ID,
 			"name":                 g.Name,
 			"description":          g.Description,
+			"is_public":            g.IsPublic,
 			"price_ratio_permille": g.PriceRatioPermille,
 			"concurrency_max":      g.ConcurrencyMax,
 			"arrears_limit_micro":  g.ArrearsLimitMicro,
@@ -1032,6 +1438,7 @@ func (h *Handler) AdminGroupDetail(w http.ResponseWriter, r *http.Request) {
 			"group_id":             g.ID,
 			"name":                 g.Name,
 			"description":          g.Description,
+			"is_public":            g.IsPublic,
 			"price_ratio_permille": g.PriceRatioPermille,
 			"concurrency_max":      g.ConcurrencyMax,
 			"arrears_limit_micro":  g.ArrearsLimitMicro,
@@ -1050,6 +1457,7 @@ func (h *Handler) AdminCreateGroup(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name               string `json:"name"`
 		Description        string `json:"description"`
+		IsPublic           *bool  `json:"is_public"`
 		PriceRatioPermille int64  `json:"price_ratio_permille"`
 		ConcurrencyMax     int    `json:"concurrency_max"`
 		ArrearsLimitMicro  int64  `json:"arrears_limit_micro"`
@@ -1058,9 +1466,14 @@ func (h *Handler) AdminCreateGroup(w http.ResponseWriter, r *http.Request) {
 	if !h.decodeJSON(w, r, &in) {
 		return
 	}
+	isPublic := true
+	if in.IsPublic != nil {
+		isPublic = *in.IsPublic
+	}
 	g, err := h.Admin.CreateGroup(r.Context(), h.actor(r, p), group.Group{
 		Name:               in.Name,
 		Description:        in.Description,
+		IsPublic:           isPublic,
 		PriceRatioPermille: in.PriceRatioPermille,
 		ConcurrencyMax:     in.ConcurrencyMax,
 		ArrearsLimitMicro:  in.ArrearsLimitMicro,
@@ -1083,6 +1496,7 @@ func (h *Handler) AdminUpdateGroup(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name               string `json:"name"`
 		Description        string `json:"description"`
+		IsPublic           *bool  `json:"is_public"`
 		PriceRatioPermille int64  `json:"price_ratio_permille"`
 		ConcurrencyMax     int    `json:"concurrency_max"`
 		ArrearsLimitMicro  int64  `json:"arrears_limit_micro"`
@@ -1091,10 +1505,17 @@ func (h *Handler) AdminUpdateGroup(w http.ResponseWriter, r *http.Request) {
 	if !h.decodeJSON(w, r, &in) {
 		return
 	}
+	isPublic := true
+	if in.IsPublic != nil {
+		isPublic = *in.IsPublic
+	} else if cur, gErr := h.Groups.GetByID(r.Context(), id); gErr == nil {
+		isPublic = cur.IsPublic
+	}
 	err = h.Admin.UpdateGroup(r.Context(), h.actor(r, p), group.Group{
 		ID:                 id,
 		Name:               in.Name,
 		Description:        in.Description,
+		IsPublic:           isPublic,
 		PriceRatioPermille: in.PriceRatioPermille,
 		ConcurrencyMax:     in.ConcurrencyMax,
 		ArrearsLimitMicro:  in.ArrearsLimitMicro,
@@ -1184,13 +1605,15 @@ func (h *Handler) AdminListChannels(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) AdminCreateChannel(w http.ResponseWriter, r *http.Request) {
 	p, _ := PrincipalFromContext(r.Context())
 	var in struct {
-		Name          string           `json:"name"`
-		Protocol      channel.Protocol `json:"protocol"`
-		BaseURL       string           `json:"base_url"`
-		APIKey        string           `json:"api_key"`
-		Models        []string         `json:"models"`
-		SupportsUsage bool             `json:"supports_usage"`
-		Priority      int              `json:"priority"`
+		Name          string            `json:"name"`
+		Protocol      channel.Protocol  `json:"protocol"`
+		BaseURL       string            `json:"base_url"`
+		APIKey        string            `json:"api_key"`
+		Models        []string          `json:"models"`
+		Weight        int               `json:"weight"`
+		ModelMapping  map[string]string `json:"model_mapping"`
+		SupportsUsage bool              `json:"supports_usage"`
+		Priority      int               `json:"priority"`
 	}
 	if !h.decodeJSON(w, r, &in) {
 		return
@@ -1201,6 +1624,8 @@ func (h *Handler) AdminCreateChannel(w http.ResponseWriter, r *http.Request) {
 		BaseURL:       in.BaseURL,
 		APIKey:        in.APIKey,
 		Models:        in.Models,
+		Weight:        in.Weight,
+		ModelMapping:  in.ModelMapping,
 		SupportsUsage: in.SupportsUsage,
 		Priority:      in.Priority,
 	})
@@ -1219,12 +1644,14 @@ func (h *Handler) AdminUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name          string   `json:"name"`
-		BaseURL       string   `json:"base_url"`
-		Models        []string `json:"models"`
-		SupportsUsage bool     `json:"supports_usage"`
-		Priority      int      `json:"priority"`
-		AdminPassword string   `json:"admin_password"`
+		Name          string            `json:"name"`
+		BaseURL       string            `json:"base_url"`
+		Models        []string          `json:"models"`
+		Weight        int               `json:"weight"`
+		ModelMapping  map[string]string `json:"model_mapping"`
+		SupportsUsage bool              `json:"supports_usage"`
+		Priority      int               `json:"priority"`
+		AdminPassword string            `json:"admin_password"`
 	}
 	if !h.decodeJSON(w, r, &in) {
 		return
@@ -1234,6 +1661,8 @@ func (h *Handler) AdminUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		Name:          in.Name,
 		BaseURL:       in.BaseURL,
 		Models:        in.Models,
+		Weight:        in.Weight,
+		ModelMapping:  in.ModelMapping,
 		SupportsUsage: in.SupportsUsage,
 		Priority:      in.Priority,
 	}, in.AdminPassword)
@@ -1257,6 +1686,110 @@ func (h *Handler) AdminProbeChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{"healthy": ok, "detail": detail})
+}
+
+func (h *Handler) AdminTestChannel(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrInvalidRequest, "无效的渠道 ID"))
+		return
+	}
+	var in struct {
+		Model string `json:"model"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&in)
+	}
+	res, err := h.Admin.TestChannelModel(r.Context(), h.actor(r, p), id, in.Model)
+	if err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) AdminGetOptions(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	opts, err := h.Admin.GetOptions(r.Context(), h.actor(r, p))
+	if err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, opts)
+}
+
+func (h *Handler) AdminUpdateOptions(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	cur, err := h.Admin.GetOptions(r.Context(), h.actor(r, p))
+	if err != nil {
+		cur = ports.DefaultSystemOptions()
+	}
+	if !h.decodeJSON(w, r, &cur) {
+		return
+	}
+	if err := h.Admin.UpdateOptions(r.Context(), h.actor(r, p), cur); err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, cur)
+}
+
+func (h *Handler) AdminListRedemptions(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	limit, offset := parsePage(r)
+	status := strings.TrimSpace(r.URL.Query().Get("status"))
+	items, err := h.Admin.ListRedemptions(r.Context(), h.actor(r, p), status, limit, offset)
+	if err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *Handler) AdminGenerateRedemptions(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	var in struct {
+		Name        string `json:"name"`
+		Count       int    `json:"count"`
+		AmountMicro int64  `json:"amount_micro"`
+		AmountYuan  string `json:"amount_yuan"`
+	}
+	if !h.decodeJSON(w, r, &in) {
+		return
+	}
+	amt := money.MicroYuan(in.AmountMicro)
+	if amt <= 0 && strings.TrimSpace(in.AmountYuan) != "" {
+		parsed, pErr := money.ParseYuan(in.AmountYuan)
+		if pErr != nil {
+			h.writeErr(w, r, shared.NewParamError("amount_yuan", pErr.Error()))
+			return
+		}
+		amt = parsed
+	}
+	if in.Count <= 0 {
+		in.Count = 1
+	}
+	items, err := h.Admin.GenerateRedemptions(r.Context(), h.actor(r, p), in.Name, in.Count, amt)
+	if err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusCreated, map[string]any{"items": items})
+}
+
+func (h *Handler) AdminDisableRedemption(w http.ResponseWriter, r *http.Request) {
+	p, _ := PrincipalFromContext(r.Context())
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		h.writeErr(w, r, shared.NewSafeError(shared.ErrInvalidRequest, "无效的兑换码 ID"))
+		return
+	}
+	if err := h.Admin.DisableRedemption(r.Context(), h.actor(r, p), id); err != nil {
+		h.writeErr(w, r, err)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (h *Handler) AdminSetChannelHealth(w http.ResponseWriter, r *http.Request) {
@@ -1377,17 +1910,22 @@ func (h *Handler) AdminSystemStatus(w http.ResponseWriter, r *http.Request) {
 
 func customerDTO(c customer.Customer) map[string]any {
 	return map[string]any{
-		"customer_id":   c.ID,
-		"name":          c.Name,
-		"role":          c.Role,
-		"balance_micro": c.Balance,
-		"balance_yuan":  c.Balance.FormatYuan(),
-		"group_id":      c.GroupID,
-		"group_ids":     c.GroupIDs,
-		"note":          c.Note,
-		"status":        c.Status,
-		"sync_dirty":    c.SyncDirty,
-		"created_at":    c.CreatedAt,
+		"customer_id":     c.ID,
+		"name":            c.Name,
+		"email":           c.Email,
+		"role":            c.Role,
+		"balance_micro":   c.Balance,
+		"balance_yuan":    c.Balance.FormatYuan(),
+		"group_id":        c.GroupID,
+		"group_ids":       c.GroupIDs,
+		"note":            c.Note,
+		"status":          c.Status,
+		"sync_dirty":      c.SyncDirty,
+		"aff_code":        c.AffCode,
+		"aff_total_micro": c.AffTotal,
+		"aff_total_yuan":  c.AffTotal.FormatYuan(),
+		"invited_count":   c.InvitedCount,
+		"created_at":      c.CreatedAt,
 	}
 }
 
@@ -1397,9 +1935,17 @@ func tokenDTO(t token.Token) map[string]any {
 		"customer_id":         t.CustomerID,
 		"name":                t.Name,
 		"prefix":              t.Prefix,
+		"enabled":             t.Enabled,
 		"group_ids":           t.GroupIDs,
 		"concurrency_max":     t.ConcurrencyMax,
 		"arrears_limit_micro": t.ArrearsLimitMicro,
+		"quota_limit_micro":   t.QuotaLimitMicro,
+		"used_micro":          t.UsedMicro,
+		"used_yuan":           t.UsedMicro.FormatYuan(),
+		"remain_quota_micro":  t.RemainingQuota(),
+		"expired_at":          t.ExpiredAt,
+		"models":              t.Models,
+		"allow_ips":           t.AllowIPs,
 		"revoked":             t.Revoked,
 		"revoked_at":          t.RevokedAt,
 		"last_used_at":        t.LastUsedAt,
@@ -1453,6 +1999,8 @@ func channelDTO(ch channel.Channel) map[string]any {
 		"supports_usage":       ch.SupportsUsage,
 		"healthy":              ch.Healthy,
 		"priority":             ch.Priority,
+		"weight":               ch.EffectiveWeight(),
+		"model_mapping":        ch.ModelMapping,
 		"consecutive_failures": ch.ConsecutiveFailures,
 		"cooldown_until":       ch.CooldownUntil,
 		"models":               ch.Models,

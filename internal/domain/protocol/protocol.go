@@ -18,19 +18,29 @@ const (
 	KindAnthropicMessages Kind = "anthropic_messages"
 	KindOpenAIChat        Kind = "openai_chat"
 	KindOpenAIResponses   Kind = "openai_responses"
+	KindOpenAIEmbeddings  Kind = "openai_embeddings"
+	KindGeminiGenerate    Kind = "gemini_generate"
 )
 
 // Valid 检查是否为受支持的协议入口。
 func (k Kind) Valid() bool {
-	return k == KindAnthropicMessages || k == KindOpenAIChat || k == KindOpenAIResponses
+	return k == KindAnthropicMessages ||
+		k == KindOpenAIChat ||
+		k == KindOpenAIResponses ||
+		k == KindOpenAIEmbeddings ||
+		k == KindGeminiGenerate
 }
 
-// UpstreamProtocol 返回对应上游渠道协议名（anthropic|openai）。
+// UpstreamProtocol 返回对应上游渠道协议名（anthropic|openai|gemini）。
 func (k Kind) UpstreamProtocol() string {
-	if k == KindAnthropicMessages {
+	switch k {
+	case KindAnthropicMessages:
 		return "anthropic"
+	case KindGeminiGenerate:
+		return "gemini"
+	default:
+		return "openai"
 	}
-	return "openai"
 }
 
 // EventClass B2 流式事件分类（纯逻辑，零 IO）。
@@ -62,9 +72,6 @@ type RequestMeta struct {
 }
 
 // Converter 跨协议转换接口，纯逻辑无 IO。
-// IO 边界硬规则：只做纯结构体/事件切片映射，禁止 http.ResponseWriter/
-// bufio.Reader/io.Reader 等 IO 类型进入 domain；SSE 读流在
-// infrastructure/upstream，刷写在 interfaces/httpapi。
 type Converter interface {
 	Convert(from, to Kind, payload []byte) ([]byte, error)
 	ConvertResponse(from, to Kind, payload []byte) ([]byte, error)
@@ -77,6 +84,11 @@ func NewConverter() Converter { return DefaultConverter{} }
 
 // ExtractMetadata 提取模型、max_tokens、stream、previous_response_id 及输入规模（供 A1 预估）。
 func ExtractMetadata(kind Kind, payload []byte) (RequestMeta, error) {
+	return ExtractMetadataFromRequest(kind, "", payload)
+}
+
+// ExtractMetadataFromRequest 支持由 URL 传入模型名的协议（如 Gemini /v1beta/models/{model}:generateContent）。
+func ExtractMetadataFromRequest(kind Kind, modelHint string, payload []byte) (RequestMeta, error) {
 	var raw map[string]any
 	if err := json.Unmarshal(payload, &raw); err != nil {
 		return RequestMeta{}, shared.NewSafeError(shared.ErrInvalidRequest, "请求体不是合法 JSON")
@@ -86,6 +98,9 @@ func ExtractMetadata(kind Kind, payload []byte) (RequestMeta, error) {
 	}
 	if m, ok := raw["model"].(string); ok {
 		meta.Model = strings.TrimSpace(m)
+	}
+	if meta.Model == "" && modelHint != "" {
+		meta.Model = strings.TrimSpace(modelHint)
 	}
 	if meta.Model == "" {
 		return RequestMeta{}, shared.NewParamError("model", "缺少必填字段 model")
@@ -107,10 +122,20 @@ func ExtractMetadata(kind Kind, payload []byte) (RequestMeta, error) {
 		if p, ok := raw["previous_response_id"].(string); ok {
 			meta.PreviousResponseID = strings.TrimSpace(p)
 		}
+	case KindOpenAIEmbeddings:
+		meta.MaxTokens = 1 // Embeddings 无输出 token，仅按输入规模预估
+	case KindGeminiGenerate:
+		genRaw := raw["generationConfig"]
+		if genRaw == nil {
+			genRaw = raw["generation_config"]
+		}
+		if gen, ok := genRaw.(map[string]any); ok {
+			meta.MaxTokens = extractInt64(gen["maxOutputTokens"])
+		}
 	default:
 		return RequestMeta{}, shared.NewSafeError(shared.ErrInvalidRequest, "不支持的协议类型")
 	}
-	meta.ImageCount = countImagesRecursive(raw["messages"]) + countImagesRecursive(raw["input"])
+	meta.ImageCount = countImagesRecursive(raw["messages"]) + countImagesRecursive(raw["input"]) + countImagesRecursive(raw["contents"])
 	return meta, nil
 }
 
@@ -127,8 +152,14 @@ func countImagesRecursive(v any) int64 {
 				n++
 			}
 		}
+		if _, ok := t["inlineData"]; ok {
+			n++
+		}
 		if c, ok := t["content"]; ok {
 			n += countImagesRecursive(c)
+		}
+		if p, ok := t["parts"]; ok {
+			n += countImagesRecursive(p)
 		}
 	}
 	return n
@@ -148,7 +179,7 @@ func extractInt64(v any) int64 {
 	return 0
 }
 
-// Convert 请求转换：同协议直接透传校验 JSON；Chat <-> Messages 双向转换；Responses 禁跨协议。
+// Convert 请求转换：同协议透传校验；OpenAI Chat / Anthropic Messages / Gemini GenerateContent 互通；Responses 与 Embeddings 仅同协议透传。
 func (DefaultConverter) Convert(from, to Kind, payload []byte) ([]byte, error) {
 	if !from.Valid() || !to.Valid() {
 		return nil, shared.NewSafeError(shared.ErrInvalidRequest, "不支持的协议类型")
@@ -159,14 +190,31 @@ func (DefaultConverter) Convert(from, to Kind, payload []byte) ([]byte, error) {
 		}
 		return payload, nil
 	}
-	if from == KindOpenAIResponses || to == KindOpenAIResponses {
-		return nil, shared.NewSafeError(shared.ErrInvalidRequest, "Responses 协议仅支持同协议透传，不支持跨协议转换")
+	if from == KindOpenAIResponses || to == KindOpenAIResponses ||
+		from == KindOpenAIEmbeddings || to == KindOpenAIEmbeddings {
+		return nil, shared.NewSafeError(shared.ErrInvalidRequest, "当前协议仅支持同协议透传，不支持跨协议转换")
 	}
 	switch {
 	case from == KindOpenAIChat && to == KindAnthropicMessages:
 		return openAIChatReqToAnthropic(payload)
 	case from == KindAnthropicMessages && to == KindOpenAIChat:
 		return anthropicReqToOpenAIChat(payload)
+	case from == KindOpenAIChat && to == KindGeminiGenerate:
+		return openAIChatReqToGemini(payload)
+	case from == KindGeminiGenerate && to == KindOpenAIChat:
+		return geminiReqToOpenAIChat(payload)
+	case from == KindAnthropicMessages && to == KindGeminiGenerate:
+		oai, err := anthropicReqToOpenAIChat(payload)
+		if err != nil {
+			return nil, err
+		}
+		return openAIChatReqToGemini(oai)
+	case from == KindGeminiGenerate && to == KindAnthropicMessages:
+		oai, err := geminiReqToOpenAIChat(payload)
+		if err != nil {
+			return nil, err
+		}
+		return openAIChatReqToAnthropic(oai)
 	default:
 		return nil, shared.NewSafeError(shared.ErrInvalidRequest, "不支持的协议转换组合")
 	}
@@ -177,13 +225,30 @@ func (DefaultConverter) ConvertResponse(from, to Kind, payload []byte) ([]byte, 
 	if from == to {
 		return payload, nil
 	}
-	if from == KindAnthropicMessages && to == KindOpenAIChat {
+	switch {
+	case from == KindAnthropicMessages && to == KindOpenAIChat:
 		return anthropicRespToOpenAIChat(payload)
-	}
-	if from == KindOpenAIChat && to == KindAnthropicMessages {
+	case from == KindOpenAIChat && to == KindAnthropicMessages:
 		return openAIChatRespToAnthropic(payload)
+	case from == KindGeminiGenerate && to == KindOpenAIChat:
+		return geminiRespToOpenAIChat(payload)
+	case from == KindOpenAIChat && to == KindGeminiGenerate:
+		return openAIChatRespToGemini(payload)
+	case from == KindGeminiGenerate && to == KindAnthropicMessages:
+		oai, err := geminiRespToOpenAIChat(payload)
+		if err != nil {
+			return nil, err
+		}
+		return openAIChatRespToAnthropic(oai)
+	case from == KindAnthropicMessages && to == KindGeminiGenerate:
+		oai, err := anthropicRespToOpenAIChat(payload)
+		if err != nil {
+			return nil, err
+		}
+		return openAIChatRespToGemini(oai)
+	default:
+		return nil, shared.NewSafeError(shared.ErrInvalidRequest, "不支持的响应协议转换组合")
 	}
-	return nil, shared.NewSafeError(shared.ErrInvalidRequest, "不支持的响应协议转换组合")
 }
 
 // ---------------------------------------------------------------------------
@@ -829,6 +894,8 @@ func ClassifySSEEvent(kind Kind, eventName string, data []byte) (EventClass, bil
 			}
 			return EventControl, billing.Usage{}
 		}
+	case KindGeminiGenerate:
+		return classifyGeminiSSEEvent(raw)
 	}
 	return EventControl, billing.Usage{}
 }
@@ -847,12 +914,19 @@ func ExtractUsage(kind Kind, payload []byte) (billing.Usage, bool) {
 		}
 		u := parseAnthropicUsage(uMap)
 		return u, true
-	case KindOpenAIChat, KindOpenAIResponses:
+	case KindOpenAIChat, KindOpenAIResponses, KindOpenAIEmbeddings:
 		uMap, ok := raw["usage"]
 		if !ok || uMap == nil {
 			return billing.Usage{}, false
 		}
 		u := parseOpenAIUsage(uMap)
+		return u, true
+	case KindGeminiGenerate:
+		uMap, ok := raw["usageMetadata"]
+		if !ok || uMap == nil {
+			return billing.Usage{}, false
+		}
+		u := parseGeminiUsage(uMap)
 		return u, true
 	}
 	return billing.Usage{}, false
@@ -912,6 +986,9 @@ func parseOpenAIUsage(v any) billing.Usage {
 // 永不透传上游原文，仅输出安全文案。
 func FormatErrorEnvelope(kind Kind, err error, reqID string) (int, []byte) {
 	status, errType, code, msg, param := classifyErrorForProtocol(kind, err)
+	if kind == KindGeminiGenerate {
+		return status, formatGeminiErrorEnvelope(status, msg)
+	}
 	var body map[string]any
 	if kind == KindAnthropicMessages {
 		body = map[string]any{
@@ -1098,12 +1175,16 @@ type StreamTranslator struct {
 	model        string
 	sentRole     bool
 	startedMsg   bool
+	finishedGem  bool
+	flushedGem   bool
 	inBlockIndex int
 	blockOpen    bool
 	openToolIdx  int
 	inTokens     int64
 	outTokens    int64
 	stopReason   string
+	stage1       *StreamTranslator
+	stage2       *StreamTranslator
 }
 
 func NewStreamTranslator(from, to Kind, fallbackModel, reqID string) *StreamTranslator {
@@ -1111,7 +1192,7 @@ func NewStreamTranslator(from, to Kind, fallbackModel, reqID string) *StreamTran
 	if id == "" {
 		id = "msg_relay"
 	}
-	return &StreamTranslator{
+	tr := &StreamTranslator{
 		from:         from,
 		to:           to,
 		msgID:        id,
@@ -1120,6 +1201,12 @@ func NewStreamTranslator(from, to Kind, fallbackModel, reqID string) *StreamTran
 		openToolIdx:  -1,
 		stopReason:   "end_turn",
 	}
+	if (from == KindGeminiGenerate && to == KindAnthropicMessages) ||
+		(from == KindAnthropicMessages && to == KindGeminiGenerate) {
+		tr.stage1 = NewStreamTranslator(from, KindOpenAIChat, fallbackModel, id)
+		tr.stage2 = NewStreamTranslator(KindOpenAIChat, to, fallbackModel, id)
+	}
+	return tr
 }
 
 // Translate 将单个上游 SSE 事件转换为下游协议对应的 SSE 帧切片（可直接刷写）。
@@ -1134,13 +1221,59 @@ func (t *StreamTranslator) Translate(eventName string, data []byte, raw []byte) 
 	if len(trimmed) == 0 {
 		return nil
 	}
-	if t.from == KindAnthropicMessages && t.to == KindOpenAIChat {
-		return t.anthropicToOpenAI(eventName, trimmed)
+	if t.stage1 != nil && t.stage2 != nil {
+		mid := t.stage1.Translate(eventName, trimmed, nil)
+		return t.feedStage2(mid)
 	}
-	if t.from == KindOpenAIChat && t.to == KindAnthropicMessages {
+	switch {
+	case t.from == KindAnthropicMessages && t.to == KindOpenAIChat:
+		return t.anthropicToOpenAI(eventName, trimmed)
+	case t.from == KindOpenAIChat && t.to == KindAnthropicMessages:
 		return t.openAIToAnthropic(trimmed)
+	case t.from == KindGeminiGenerate && t.to == KindOpenAIChat:
+		return t.geminiToOpenAI(trimmed)
+	case t.from == KindOpenAIChat && t.to == KindGeminiGenerate:
+		return t.openAIToGemini(trimmed)
+	default:
+		return nil
+	}
+}
+
+// Flush 流结束时补发收尾帧（例如 Gemini SSE 转 OpenAI/Anthropic 时的 [DONE]/message_stop）。
+func (t *StreamTranslator) Flush() [][]byte {
+	if t.from == t.to {
+		return nil
+	}
+	if t.stage1 != nil && t.stage2 != nil {
+		mid := t.stage1.Flush()
+		return t.feedStage2(mid)
+	}
+	if t.from == KindGeminiGenerate && t.to == KindOpenAIChat && !t.flushedGem {
+		t.flushedGem = true
+		return [][]byte{[]byte("data: [DONE]\n\n")}
 	}
 	return nil
+}
+
+func (t *StreamTranslator) feedStage2(midChunks [][]byte) [][]byte {
+	var out [][]byte
+	for _, mc := range midChunks {
+		var evName string
+		var dataLines [][]byte
+		for _, line := range bytes.Split(mc, []byte("\n")) {
+			ls := bytes.TrimSpace(line)
+			if bytes.HasPrefix(ls, []byte("event:")) {
+				evName = strings.TrimSpace(string(ls[len("event:"):]))
+			} else if bytes.HasPrefix(ls, []byte("data:")) {
+				dataLines = append(dataLines, bytes.TrimSpace(ls[len("data:"):]))
+			}
+		}
+		if len(dataLines) > 0 {
+			joined := bytes.Join(dataLines, []byte("\n"))
+			out = append(out, t.stage2.Translate(evName, joined, nil)...)
+		}
+	}
+	return out
 }
 
 func (t *StreamTranslator) anthropicToOpenAI(eventName string, data []byte) [][]byte {
@@ -1393,6 +1526,9 @@ func FormatSSEErrorEvent(kind Kind, err error, reqID string) []byte {
 	_, b := FormatErrorEnvelope(kind, err, reqID)
 	if kind == KindAnthropicMessages {
 		return []byte("event: error\ndata: " + string(b) + "\n\n")
+	}
+	if kind == KindGeminiGenerate {
+		return []byte("data: " + string(b) + "\n\n")
 	}
 	return []byte("data: " + string(b) + "\n\ndata: [DONE]\n\n")
 }

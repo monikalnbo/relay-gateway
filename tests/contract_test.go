@@ -52,10 +52,13 @@ type memStore struct {
 	nextChID       int64
 	nextLedgerID   int64
 	nextAuditID    int64
+	nextRedempID   int64
 	customers      map[int64]customer.Customer
 	tokens         map[int64]token.Token
 	groups         map[int64]group.Group
 	channels       map[int64]channel.Channel
+	redemptions    map[int64]ports.RedemptionCode
+	opts           ports.SystemOptions
 	settled        map[string]bool
 	ledger         []ports.LedgerItem
 	bills          []ports.CallRecord
@@ -73,16 +76,23 @@ func newMemStore() *memStore {
 		nextChID:     1,
 		nextLedgerID: 1,
 		nextAuditID:  1,
+		nextRedempID: 1,
 		customers:    map[int64]customer.Customer{},
 		tokens:       map[int64]token.Token{},
 		groups:       map[int64]group.Group{},
 		channels:     map[int64]channel.Channel{},
+		redemptions:  map[int64]ports.RedemptionCode{},
+		opts:         ports.DefaultSystemOptions(),
 		settled:      map[string]bool{},
 		routes:       map[string]ports.ResponseRoute{},
 	}
 }
 
 func (m *memStore) AppendConsumption(ctx context.Context, id requestid.ID, customerID int64, cost money.MicroYuan, isEstimated bool, note string) (money.MicroYuan, error) {
+	return m.AppendConsumptionForToken(ctx, id, customerID, 0, cost, isEstimated, note)
+}
+
+func (m *memStore) AppendConsumptionForToken(ctx context.Context, id requestid.ID, customerID, tokenID int64, cost money.MicroYuan, isEstimated bool, note string) (money.MicroYuan, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.failNextLedger != nil {
@@ -100,6 +110,14 @@ func (m *memStore) AppendConsumption(ctx context.Context, id requestid.ID, custo
 	m.settled[id.String()] = true
 	c.Balance = c.Balance.Sub(cost)
 	m.customers[customerID] = c
+	if tokenID > 0 {
+		if tk, ok := m.tokens[tokenID]; ok {
+			tk.UsedMicro += cost
+			now := time.Now().UTC()
+			tk.LastUsedAt = &now
+			m.tokens[tokenID] = tk
+		}
+	}
 	m.ledger = append(m.ledger, ports.LedgerItem{
 		ID: m.nextLedgerID, RequestID: id.String(), CustomerID: customerID,
 		Kind: "consumption", Amount: -cost, BalanceAfter: c.Balance, IsEstimated: isEstimated, Note: note, CreatedAt: time.Now().UTC(),
@@ -217,17 +235,71 @@ func (m *memStore) GetByName(ctx context.Context, name string) (customer.Custome
 	return customer.Customer{}, shared.ErrNotFound
 }
 
+func (m *memStore) GetByLogin(ctx context.Context, identifier string) (customer.Customer, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := strings.TrimSpace(identifier)
+	low := strings.ToLower(id)
+	for _, c := range m.customers {
+		if c.Name == id || (c.Email != "" && strings.ToLower(c.Email) == low) {
+			return c, nil
+		}
+	}
+	return customer.Customer{}, shared.ErrNotFound
+}
+
+func (m *memStore) GetByAffCode(ctx context.Context, code string) (customer.Customer, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cCode := strings.ToUpper(strings.TrimSpace(code))
+	for _, c := range m.customers {
+		if c.AffCode != "" && strings.ToUpper(c.AffCode) == cCode {
+			return c, nil
+		}
+	}
+	return customer.Customer{}, shared.ErrNotFound
+}
+
+func (m *memStore) ListInvited(ctx context.Context, inviterID int64, limit int) ([]customer.Customer, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []customer.Customer
+	for _, c := range m.customers {
+		if c.InviterID != nil && *c.InviterID == inviterID {
+			out = append(out, c)
+		}
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 func (m *memStore) Create(ctx context.Context, c customer.Customer, gift money.MicroYuan) (customer.Customer, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	for _, ex := range m.customers {
+		if strings.EqualFold(ex.Name, c.Name) || (c.Email != "" && strings.EqualFold(ex.Email, c.Email)) {
+			return customer.Customer{}, shared.NewSafeError(shared.ErrConflict, "用户名或邮箱已存在")
+		}
+	}
 	c.ID = m.nextCustID
 	m.nextCustID++
 	c.Balance = gift
 	if c.TokenVersion == 0 {
 		c.TokenVersion = 1
 	}
+	if c.AffCode == "" {
+		c.AffCode = fmt.Sprintf("RG%06d", c.ID)
+	}
 	c.CreatedAt = time.Now().UTC()
 	m.customers[c.ID] = c
+	if c.InviterID != nil && *c.InviterID > 0 {
+		if inv, ok := m.customers[*c.InviterID]; ok {
+			inv.InvitedCount++
+			m.customers[*c.InviterID] = inv
+		}
+	}
 	return c, nil
 }
 
@@ -370,6 +442,64 @@ func (m *memStore) SetSyncDirty(ctx context.Context, id int64, dirty bool) error
 	c.SyncDirty = dirty
 	m.customers[id] = c
 	return nil
+}
+
+func (m *memStore) UpdateProfile(ctx context.Context, id int64, note, email string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.customers[id]
+	if !ok {
+		return shared.ErrNotFound
+	}
+	if email != "" {
+		for otherID, ex := range m.customers {
+			if otherID != id && strings.EqualFold(ex.Email, email) {
+				return shared.NewSafeError(shared.ErrConflict, "邮箱已被占用")
+			}
+		}
+	}
+	c.Note = note
+	c.Email = email
+	m.customers[id] = c
+	return nil
+}
+
+func (m *memStore) GrantAffReward(ctx context.Context, inviterID int64, amount money.MicroYuan, note string, fromCustomerID int64) (money.MicroYuan, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inv, ok := m.customers[inviterID]
+	if !ok {
+		return 0, shared.ErrNotFound
+	}
+	inv.Balance = inv.Balance.Add(amount)
+	inv.AffTotal = inv.AffTotal.Add(amount)
+	if inv.Status != customer.StatusFrozen && !inv.Balance.Negative() {
+		inv.Status = customer.StatusActive
+	}
+	m.customers[inviterID] = inv
+	m.ledger = append(m.ledger, ports.LedgerItem{
+		ID: m.nextLedgerID, CustomerID: inviterID, Kind: "aff_reward", Amount: amount,
+		BalanceAfter: inv.Balance, Note: note, OperatorID: fromCustomerID, CreatedAt: time.Now().UTC(),
+	})
+	m.nextLedgerID++
+	return inv.Balance, nil
+}
+
+func (m *memStore) CountRegisterGiftsByIPSince(ctx context.Context, ip string, since time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cnt := 0
+	for _, a := range m.audits {
+		if a.Action == "customer.register" && a.ClientIP == ip && !a.CreatedAt.Before(since) {
+			var det map[string]any
+			if json.Unmarshal([]byte(a.DetailJSON), &det) == nil {
+				if gm, ok := det["gift_micro"].(float64); ok && gm > 0 {
+					cnt++
+				}
+			}
+		}
+	}
+	return cnt, nil
 }
 
 // TokenRepository adapter
@@ -623,6 +753,9 @@ func (a memAudit) Append(ctx context.Context, e ports.AuditEntry) error {
 	defer a.s.mu.Unlock()
 	e.ID = a.s.nextAuditID
 	a.s.nextAuditID++
+	if e.CreatedAt.IsZero() {
+		e.CreatedAt = time.Now().UTC()
+	}
 	a.s.audits = append(a.s.audits, e)
 	return nil
 }
@@ -632,35 +765,165 @@ func (a memAudit) List(ctx context.Context, limit, offset int) ([]ports.AuditEnt
 	return a.s.audits, nil
 }
 
+type memOptions struct{ s *memStore }
+
+func (o memOptions) GetOptions(ctx context.Context) (ports.SystemOptions, error) {
+	o.s.mu.Lock()
+	defer o.s.mu.Unlock()
+	return o.s.opts, nil
+}
+func (o memOptions) SetOptions(ctx context.Context, opts ports.SystemOptions) error {
+	o.s.mu.Lock()
+	defer o.s.mu.Unlock()
+	o.s.opts = opts
+	return nil
+}
+
+type memRedemptions struct{ s *memStore }
+
+func (r memRedemptions) CreateBatch(ctx context.Context, items []ports.RedemptionCode) ([]ports.RedemptionCode, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	out := make([]ports.RedemptionCode, 0, len(items))
+	for _, it := range items {
+		it.ID = r.s.nextRedempID
+		r.s.nextRedempID++
+		it.Status = "unused"
+		it.AmountYuan = it.AmountMicro.FormatYuan()
+		it.CreatedAt = time.Now().UTC()
+		r.s.redemptions[it.ID] = it
+		out = append(out, it)
+	}
+	return out, nil
+}
+func (r memRedemptions) List(ctx context.Context, status string, limit, offset int) ([]ports.RedemptionCode, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	var out []ports.RedemptionCode
+	for _, rc := range r.s.redemptions {
+		if status != "" && rc.Status != status {
+			continue
+		}
+		if rc.Status == "used" && len(rc.Code) > 16 {
+			rc.Code = rc.Code[:14] + "****"
+		}
+		out = append(out, rc)
+	}
+	return out, nil
+}
+func (r memRedemptions) Disable(ctx context.Context, id int64) error {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	rc, ok := r.s.redemptions[id]
+	if !ok || rc.Status != "unused" {
+		return shared.NewSafeError(shared.ErrConflict, "兑换码不存在或已被使用/禁用")
+	}
+	rc.Status = "disabled"
+	r.s.redemptions[id] = rc
+	return nil
+}
+func (r memRedemptions) Redeem(ctx context.Context, code string, customerID int64, affEnabled bool, affPermille int64) (money.MicroYuan, money.MicroYuan, int64, money.MicroYuan, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	code = strings.TrimSpace(code)
+	var target *ports.RedemptionCode
+	for id, rc := range r.s.redemptions {
+		if rc.Code == code {
+			cp := rc
+			cp.ID = id
+			target = &cp
+			break
+		}
+	}
+	if target == nil {
+		return 0, 0, 0, 0, shared.NewSafeError(shared.ErrNotFound, "兑换码无效")
+	}
+	if target.Status != "unused" {
+		return 0, 0, 0, 0, shared.NewSafeError(shared.ErrConflict, "兑换码已使用或已失效")
+	}
+	c, ok := r.s.customers[customerID]
+	if !ok {
+		return 0, 0, 0, 0, shared.ErrNotFound
+	}
+	now := time.Now().UTC()
+	target.Status = "used"
+	target.UsedBy = &customerID
+	target.UsedAt = &now
+	r.s.redemptions[target.ID] = *target
+
+	c.Balance = c.Balance.Add(target.AmountMicro)
+	if c.Status != customer.StatusFrozen && !c.Balance.Negative() {
+		c.Status = customer.StatusActive
+	}
+	r.s.customers[customerID] = c
+	r.s.ledger = append(r.s.ledger, ports.LedgerItem{
+		ID: r.s.nextLedgerID, CustomerID: customerID, Kind: "redemption",
+		Amount: target.AmountMicro, BalanceAfter: c.Balance, Note: "兑换码充值", CreatedAt: now,
+	})
+	r.s.nextLedgerID++
+
+	var invID int64
+	var affReward money.MicroYuan
+	if affEnabled && c.InviterID != nil && *c.InviterID > 0 && *c.InviterID != customerID && affPermille > 0 {
+		if inv, ok := r.s.customers[*c.InviterID]; ok {
+			affReward = money.MicroYuan((target.AmountMicro.Int64() * affPermille) / 1000)
+			if affReward > 0 {
+				inv.Balance = inv.Balance.Add(affReward)
+				inv.AffTotal = inv.AffTotal.Add(affReward)
+				if inv.Status != customer.StatusFrozen && !inv.Balance.Negative() {
+					inv.Status = customer.StatusActive
+				}
+				r.s.customers[inv.ID] = inv
+				r.s.ledger = append(r.s.ledger, ports.LedgerItem{
+					ID: r.s.nextLedgerID, CustomerID: inv.ID, Kind: "aff_reward",
+					Amount: affReward, BalanceAfter: inv.Balance, OperatorID: customerID,
+					Note: fmt.Sprintf("下级客户 #%d 卡密兑换返利", customerID), CreatedAt: now,
+				})
+				r.s.nextLedgerID++
+				invID = inv.ID
+			}
+		}
+	}
+	return target.AmountMicro, c.Balance, invID, affReward, nil
+}
+
 // memAdmission mimics admission.lua / deduct.lua / release.lua exact semantics
 type memAdmission struct {
-	mu           sync.Mutex
-	balances     map[int64]money.MicroYuan
-	inflight     map[int64]int
-	reserves     map[int64]map[string]money.MicroYuan
-	reserveTotal map[int64]money.MicroYuan
-	syncDirty    map[int64]bool
-	globalPaused bool
-	settled      map[string]bool
-	tokCache     map[string]ports.TokenCacheEntry
-	custVer      map[int64]int
-	failDeduct   error
+	mu              sync.Mutex
+	balances        map[int64]money.MicroYuan
+	inflight        map[int64]int
+	reserves        map[int64]map[string]money.MicroYuan
+	reserveTotal    map[int64]money.MicroYuan
+	tokReserves     map[int64]map[string]money.MicroYuan
+	tokReserveTotal map[int64]money.MicroYuan
+	syncDirty       map[int64]bool
+	globalPaused    bool
+	settled         map[string]bool
+	tokCache        map[string]ports.TokenCacheEntry
+	custVer         map[int64]int
+	failDeduct      error
 }
 
 func newMemAdmission() *memAdmission {
 	return &memAdmission{
-		balances:     map[int64]money.MicroYuan{},
-		inflight:     map[int64]int{},
-		reserves:     map[int64]map[string]money.MicroYuan{},
-		reserveTotal: map[int64]money.MicroYuan{},
-		syncDirty:    map[int64]bool{},
-		settled:      map[string]bool{},
-		tokCache:     map[string]ports.TokenCacheEntry{},
-		custVer:      map[int64]int{},
+		balances:        map[int64]money.MicroYuan{},
+		inflight:        map[int64]int{},
+		reserves:        map[int64]map[string]money.MicroYuan{},
+		reserveTotal:    map[int64]money.MicroYuan{},
+		tokReserves:     map[int64]map[string]money.MicroYuan{},
+		tokReserveTotal: map[int64]money.MicroYuan{},
+		syncDirty:       map[int64]bool{},
+		settled:         map[string]bool{},
+		tokCache:        map[string]ports.TokenCacheEntry{},
+		custVer:         map[int64]int{},
 	}
 }
 
 func (a *memAdmission) TryAdmit(ctx context.Context, reqID requestid.ID, cid, tid int64, est money.MicroYuan, concMax int, arrearsLimit int64) (ports.AdmissionResult, error) {
+	return a.TryAdmitWithToken(ctx, reqID, cid, tid, est, concMax, arrearsLimit, -1)
+}
+
+func (a *memAdmission) TryAdmitWithToken(ctx context.Context, reqID requestid.ID, cid, tid int64, est money.MicroYuan, concMax int, arrearsLimit, tokenRemain int64) (ports.AdmissionResult, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.globalPaused || a.syncDirty[cid] {
@@ -671,6 +934,9 @@ func (a *memAdmission) TryAdmit(ctx context.Context, reqID requestid.ID, cid, ti
 		return ports.AdmitBalanceMissing, nil
 	}
 	if bal < 0 {
+		return ports.AdmitInsufficientFunds, nil
+	}
+	if tokenRemain == 0 && est > 0 {
 		return ports.AdmitInsufficientFunds, nil
 	}
 	if a.inflight[tid] >= concMax {
@@ -686,6 +952,17 @@ func (a *memAdmission) TryAdmit(ctx context.Context, reqID requestid.ID, cid, ti
 	if rt > 0 && (bal-(rt+est)) < money.MicroYuan(-arrearsLimit) {
 		return ports.AdmitArrearsProjected, nil
 	}
+	if tokenRemain >= 0 {
+		trt := a.tokReserveTotal[tid]
+		if trt > 0 && (trt+est) > money.MicroYuan(tokenRemain) {
+			return ports.AdmitArrearsProjected, nil
+		}
+		if a.tokReserves[tid] == nil {
+			a.tokReserves[tid] = map[string]money.MicroYuan{}
+		}
+		a.tokReserves[tid][reqID.String()] = est
+		a.tokReserveTotal[tid] = trt + est
+	}
 	a.inflight[tid]++
 	a.reserves[cid][reqID.String()] = est
 	a.reserveTotal[cid] = rt + est
@@ -695,6 +972,14 @@ func (a *memAdmission) TryAdmit(ctx context.Context, reqID requestid.ID, cid, ti
 func (a *memAdmission) Release(ctx context.Context, reqID requestid.ID, cid, tid int64) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if ter, tok := a.tokReserves[tid][reqID.String()]; tok {
+		delete(a.tokReserves[tid], reqID.String())
+		if a.tokReserveTotal[tid] >= ter {
+			a.tokReserveTotal[tid] -= ter
+		} else {
+			a.tokReserveTotal[tid] = 0
+		}
+	}
 	est, ok := a.reserves[cid][reqID.String()]
 	if !ok {
 		return nil
@@ -721,6 +1006,14 @@ func (a *memAdmission) Deduct(ctx context.Context, reqID requestid.ID, cid, tid 
 	}
 	if a.settled[reqID.String()] {
 		return false, a.balances[cid], nil
+	}
+	if ter, tok := a.tokReserves[tid][reqID.String()]; tok {
+		delete(a.tokReserves[tid], reqID.String())
+		if a.tokReserveTotal[tid] >= ter {
+			a.tokReserveTotal[tid] -= ter
+		} else {
+			a.tokReserveTotal[tid] = 0
+		}
 	}
 	if est, ok := a.reserves[cid][reqID.String()]; ok {
 		delete(a.reserves[cid], reqID.String())
@@ -891,10 +1184,11 @@ func newTestEnv(t *testing.T, up ports.Upstream, webDir string) *testEnv {
 	}
 
 	settler := &settlement.Settler{Ledger: store, Customers: store, Admission: adm, Queue: q, Metrics: metrics, MaxPending: 100}
-	recharger := &recharge.Recharger{Ledger: store, Customers: store, Admission: adm, Audit: memAudit{store}}
+	recharger := &recharge.Recharger{Ledger: store, Customers: store, Admission: adm, Audit: memAudit{store}, Options: memOptions{store}}
 	admSvc := &admin.Admin{
 		Customers: store, Tokens: memTokens{store}, Groups: memGroups{store}, Channels: memChannels{store},
-		Audit: memAudit{store}, Admission: adm, Upstream: up, Cipher: kr, Hasher: hasher, GiftMicro: money.SignupGift,
+		Audit: memAudit{store}, Options: memOptions{store}, Redemptions: memRedemptions{store},
+		Admission: adm, Upstream: up, Cipher: kr, Hasher: hasher, GiftMicro: money.SignupGift,
 	}
 	gw := &gateway.Gateway{
 		Customers: store, Tokens: memTokens{store}, Groups: memGroups{store}, Channels: memChannels{store},
@@ -908,7 +1202,7 @@ func newTestEnv(t *testing.T, up ports.Upstream, webDir string) *testEnv {
 	adminCust, _ := store.Create(ctx, customer.Customer{Name: "admin", PasswordHash: pwHash, Role: customer.RoleAdmin, Status: customer.StatusActive, TokenVersion: 1}, money.SignupGift)
 	adminActor := admin.Actor{CustomerID: adminCust.ID, Role: customer.RoleAdmin}
 
-	grp, _ := admSvc.CreateGroup(ctx, adminActor, group.Group{Name: "default", PriceRatioPermille: 1000, ConcurrencyMax: 5, ArrearsLimitMicro: 0, DefaultMaxTokens: 4096})
+	grp, _ := admSvc.CreateGroup(ctx, adminActor, group.Group{Name: "default", IsPublic: true, PriceRatioPermille: 1000, ConcurrencyMax: 5, ArrearsLimitMicro: 0, DefaultMaxTokens: 4096})
 	_ = admSvc.ReplaceGroupModels(ctx, adminActor, grp.ID, []group.ModelRate{
 		{ModelID: "claude-test", InputMicroPerMillion: 3_000_000, OutputMicroPerMillion: 15_000_000},
 		{ModelID: "gpt-test", InputMicroPerMillion: 2_000_000, OutputMicroPerMillion: 8_000_000},
@@ -930,7 +1224,8 @@ func newTestEnv(t *testing.T, up ports.Upstream, webDir string) *testEnv {
 	trusted, _ := config.ParseAndValidateTrustedProxies([]string{"127.0.0.1/32"})
 	cons := &console.Handler{
 		Customers: store, Tokens: memTokens{store}, Groups: memGroups{store}, Channels: memChannels{store},
-		Ledger: store, Audit: memAudit{store}, Admission: adm, Queue: q, Admin: admSvc, Recharger: recharger,
+		Ledger: store, Audit: memAudit{store}, Options: memOptions{store}, Redemptions: memRedemptions{store},
+		Admission: adm, Queue: q, Admin: admSvc, Recharger: recharger,
 		Hasher: hasher, Signer: signer, Metrics: metrics, SessionTTL: time.Hour,
 		ReqIDFn: func(r *http.Request) requestid.ID { return httpapi.RequestIDFromContext(r.Context()) },
 	}
@@ -1718,3 +2013,477 @@ func TestAdminSelfFreezeRejected(t *testing.T) {
 		t.Fatalf("admin account must stay active, got status=%s err=%v", admAfter.Status, err)
 	}
 }
+
+func TestV2OpenAIStandardAndEmbeddingsEndpoints(t *testing.T) {
+	ctx := context.Background()
+	var seenModels []string
+	var seenKinds []protocol.Kind
+	up := fakeUpstream{fn: func(ctx context.Context, req ports.UpstreamRequest, onEvent func(ports.UpstreamEvent, protocol.EventClass) error) (ports.UpstreamResult, error) {
+		seenModels = append(seenModels, req.TargetModel)
+		seenKinds = append(seenKinds, req.TargetProtocol)
+		if req.TargetProtocol == protocol.KindOpenAIEmbeddings {
+			return ports.UpstreamResult{
+				StatusCode:   200,
+				Body:         []byte(`{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.1,0.2]}],"model":"text-embedding-3-small","usage":{"prompt_tokens":12,"total_tokens":12}}`),
+				Usage:        billing.Usage{InputTokens: 12, OutputTokens: 0},
+				HasUsage:     true,
+				FirstByteHit: true,
+			}, nil
+		}
+		return ports.UpstreamResult{
+			StatusCode:   200,
+			Body:         []byte(`{"id":"chatcmpl_1","object":"chat.completion","model":"gpt-test","choices":[{"index":0,"message":{"role":"assistant","content":"hi-oai"},"finish_reason":"stop"}],"usage":{"prompt_tokens":15,"completion_tokens":5}}`),
+			Usage:        billing.Usage{InputTokens: 15, OutputTokens: 5},
+			HasUsage:     true,
+			FirstByteHit: true,
+		}, nil
+	}}
+	env := newTestEnv(t, up, t.TempDir())
+	admActor := admin.Actor{CustomerID: env.adminCust.ID, Role: customer.RoleAdmin}
+	_ = env.admSvc.ReplaceGroupModels(ctx, admActor, env.grp.ID, []group.ModelRate{
+		{ModelID: "claude-test", InputMicroPerMillion: 3_000_000, OutputMicroPerMillion: 15_000_000},
+		{ModelID: "gpt-test", InputMicroPerMillion: 2_000_000, OutputMicroPerMillion: 8_000_000},
+		{ModelID: "text-embedding-3-small", InputMicroPerMillion: 1_000_000, OutputMicroPerMillion: 0},
+	})
+	chOai, err := env.admSvc.CreateChannel(ctx, admActor, admin.CreateChannelInput{
+		Name: "ch-oai", Protocol: channel.ProtocolOpenAI, BaseURL: "https://api.openai.com",
+		APIKey: "sk-oai-secret", Models: []string{"gpt-test", "text-embedding-3-small"}, SupportsUsage: true, Priority: 1, Weight: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = env.admSvc.ReplaceGroupChannels(ctx, admActor, env.grp.ID, []int64{env.ch.ID, chOai.ID})
+
+	// 1. GET /v1/models lists authorized models in OpenAI format
+	rMod := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	rMod.Header.Set("Authorization", "Bearer "+env.tokASec)
+	wMod := httptest.NewRecorder()
+	env.handler.ServeHTTP(wMod, rMod)
+	if wMod.Code != 200 || !strings.Contains(wMod.Body.String(), `"text-embedding-3-small"`) || !strings.Contains(wMod.Body.String(), `"gpt-test"`) {
+		t.Fatalf("GET /v1/models failed: %d %s", wMod.Code, wMod.Body.String())
+	}
+
+	// 2. POST /v1/chat/completions standard alias
+	rChat := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`))
+	rChat.Header.Set("Authorization", "Bearer "+env.tokASec)
+	wChat := httptest.NewRecorder()
+	env.handler.ServeHTTP(wChat, rChat)
+	if wChat.Code != 200 || !strings.Contains(wChat.Body.String(), `"hi-oai"`) {
+		t.Fatalf("POST /v1/chat/completions failed: %d %s", wChat.Code, wChat.Body.String())
+	}
+
+	// 3. POST /v1/embeddings and /openai/v1/embeddings
+	for _, ep := range []string{"/v1/embeddings", "/openai/v1/embeddings"} {
+		rEmb := httptest.NewRequest(http.MethodPost, ep, strings.NewReader(`{"model":"text-embedding-3-small","input":"hello"}`))
+		rEmb.Header.Set("Authorization", "Bearer "+env.tokASec)
+		wEmb := httptest.NewRecorder()
+		env.handler.ServeHTTP(wEmb, rEmb)
+		if wEmb.Code != 200 || !strings.Contains(wEmb.Body.String(), `"embedding"`) {
+			t.Fatalf("POST %s failed: %d %s", ep, wEmb.Code, wEmb.Body.String())
+		}
+	}
+	if len(seenKinds) != 3 || seenKinds[1] != protocol.KindOpenAIEmbeddings || seenKinds[2] != protocol.KindOpenAIEmbeddings {
+		t.Fatalf("unexpected upstream kinds: %+v", seenKinds)
+	}
+}
+
+func TestV2GeminiNativeAndCrossProtocol(t *testing.T) {
+	ctx := context.Background()
+	up := fakeUpstream{fn: func(ctx context.Context, req ports.UpstreamRequest, onEvent func(ports.UpstreamEvent, protocol.EventClass) error) (ports.UpstreamResult, error) {
+		if req.TargetProtocol != protocol.KindOpenAIChat {
+			return ports.UpstreamResult{}, fmt.Errorf("expected openai upstream for cross-protocol gemini, got %s", req.TargetProtocol)
+		}
+		if req.Stream {
+			_ = onEvent(ports.UpstreamEvent{Data: []byte(`{"id":"c1","choices":[{"index":0,"delta":{"content":"GemStream"}}]}`)}, protocol.EventContentDelta)
+			_ = onEvent(ports.UpstreamEvent{Data: []byte(`{"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":8,"completion_tokens":4}}`)}, protocol.EventUsage)
+			return ports.UpstreamResult{StatusCode: 200, Usage: billing.Usage{InputTokens: 8, OutputTokens: 4}, HasUsage: true, FirstByteHit: true}, nil
+		}
+		return ports.UpstreamResult{
+			StatusCode:   200,
+			Body:         []byte(`{"id":"c2","object":"chat.completion","model":"gpt-proxy","choices":[{"index":0,"message":{"role":"assistant","content":"GemOK"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":6}}`),
+			Usage:        billing.Usage{InputTokens: 10, OutputTokens: 6},
+			HasUsage:     true,
+			FirstByteHit: true,
+		}, nil
+	}}
+	env := newTestEnv(t, up, t.TempDir())
+	admActor := admin.Actor{CustomerID: env.adminCust.ID, Role: customer.RoleAdmin}
+	_ = env.admSvc.ReplaceGroupModels(ctx, admActor, env.grp.ID, []group.ModelRate{
+		{ModelID: "gemini-2.5-flash", InputMicroPerMillion: 1_000_000, OutputMicroPerMillion: 2_000_000},
+	})
+	chOai, _ := env.admSvc.CreateChannel(ctx, admActor, admin.CreateChannelInput{
+		Name: "ch-oai-gem", Protocol: channel.ProtocolOpenAI, BaseURL: "https://api.openai.com",
+		APIKey: "sk-oai", Models: []string{"gemini-2.5-flash"}, SupportsUsage: true, Priority: 1, Weight: 10,
+	})
+	_ = env.admSvc.ReplaceGroupChannels(ctx, admActor, env.grp.ID, []int64{chOai.ID})
+
+	// 1. Non-stream Gemini with ?key= auth
+	r1 := httptest.NewRequest(http.MethodPost, "/v1beta/models/gemini-2.5-flash:generateContent?key="+env.tokASec, strings.NewReader(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`))
+	w1 := httptest.NewRecorder()
+	env.handler.ServeHTTP(w1, r1)
+	if w1.Code != 200 || !strings.Contains(w1.Body.String(), `"GemOK"`) || !strings.Contains(w1.Body.String(), `"usageMetadata"`) {
+		t.Fatalf("Gemini generateContent failed: %d %s", w1.Code, w1.Body.String())
+	}
+
+	// 2. Ensure ?key= is NOT accepted on OpenAI endpoints
+	rQOpenAI := httptest.NewRequest(http.MethodPost, "/v1/chat/completions?key="+env.tokASec, strings.NewReader(`{"model":"gemini-2.5-flash","messages":[{"role":"user","content":"hi"}]}`))
+	wQOpenAI := httptest.NewRecorder()
+	env.handler.ServeHTTP(wQOpenAI, rQOpenAI)
+	if wQOpenAI.Code != http.StatusUnauthorized {
+		t.Fatalf("query ?key= MUST NOT authenticate OpenAI endpoints, got %d", wQOpenAI.Code)
+	}
+
+	// 3. Stream Gemini with x-goog-api-key + SSE
+	r2 := httptest.NewRequest(http.MethodPost, "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse", strings.NewReader(`{"contents":[{"role":"user","parts":[{"text":"stream"}]}]}`))
+	r2.Header.Set("x-goog-api-key", env.tokASec)
+	w2 := httptest.NewRecorder()
+	env.handler.ServeHTTP(w2, r2)
+	if w2.Code != 200 || !strings.Contains(w2.Body.String(), `"GemStream"`) || !strings.Contains(w2.Header().Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("Gemini streamGenerateContent failed: %d (%s) %s", w2.Code, w2.Header().Get("Content-Type"), w2.Body.String())
+	}
+
+	// 4. Gemini error envelope format
+	rBad := httptest.NewRequest(http.MethodPost, "/v1beta/models/gemini-2.5-flash:generateContent", strings.NewReader(`{}`))
+	wBad := httptest.NewRecorder()
+	env.handler.ServeHTTP(wBad, rBad)
+	if wBad.Code != http.StatusUnauthorized || !strings.Contains(wBad.Body.String(), `"UNAUTHENTICATED"`) {
+		t.Fatalf("expected Gemini error envelope 401 UNAUTHENTICATED, got %d %s", wBad.Code, wBad.Body.String())
+	}
+}
+
+func TestV2TokenQuotasWhitelistExpiryAndToggle(t *testing.T) {
+	ctx := context.Background()
+	upstreamCalls := 0
+	up := fakeUpstream{fn: func(ctx context.Context, req ports.UpstreamRequest, onEvent func(ports.UpstreamEvent, protocol.EventClass) error) (ports.UpstreamResult, error) {
+		upstreamCalls++
+		return ports.UpstreamResult{
+			StatusCode:   200,
+			Body:         []byte(`{"id":"msg_q","type":"message","role":"assistant","model":"claude-test","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1000,"output_tokens":1000}}`),
+			Usage:        billing.Usage{InputTokens: 1000, OutputTokens: 1000}, // cost on claude-test: 3000 + 15000 = 18000 micro
+			HasUsage:     true,
+			FirstByteHit: true,
+		}, nil
+	}}
+	env := newTestEnv(t, up, t.TempDir())
+	_, _ = env.recharger.Credit(ctx, env.custA.ID, 5_000_000, "recharge", "topup", env.adminCust.ID, "127.0.0.1", "r1")
+
+	future := time.Now().UTC().Add(2 * time.Hour)
+	quota := int64(15_000)
+	tokCap, secCap, err := env.admSvc.CreateTokenExtended(ctx, admin.CreateTokenInput{
+		OwnerID:         env.custA.ID,
+		Name:            "capped",
+		GroupIDs:        []int64{env.grp.ID},
+		QuotaLimitMicro: &quota,
+		ExpiredAt:       &future,
+		Models:          []string{"claude-test"},
+		AllowIPs:        []string{"10.77.0.0/24"},
+	}, admin.Actor{CustomerID: env.custA.ID, Role: customer.RoleCustomer})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Wrong IP rejected on both /v1/models and inference
+	rBadIP := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	rBadIP.RemoteAddr = "198.51.100.5:1234"
+	rBadIP.Header.Set("Authorization", "Bearer "+secCap)
+	wBadIP := httptest.NewRecorder()
+	env.handler.ServeHTTP(wBadIP, rBadIP)
+	if wBadIP.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for disallowed IP, got %d %s", wBadIP.Code, wBadIP.Body.String())
+	}
+
+	// 2. Allowed IP via trusted proxy XFF filters /v1/models to token whitelist
+	rMod := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	rMod.RemoteAddr = "127.0.0.1:1234"
+	rMod.Header.Set("X-Forwarded-For", "10.77.0.42")
+	rMod.Header.Set("Authorization", "Bearer "+secCap)
+	wMod := httptest.NewRecorder()
+	env.handler.ServeHTTP(wMod, rMod)
+	if wMod.Code != 200 || !strings.Contains(wMod.Body.String(), `"claude-test"`) || strings.Contains(wMod.Body.String(), `"gpt-test"`) {
+		t.Fatalf("expected only claude-test in /v1/models whitelist, got %d %s", wMod.Code, wMod.Body.String())
+	}
+
+	// 3. Disallowed model rejected (403)
+	rBadMod := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`))
+	rBadMod.RemoteAddr = "127.0.0.1:1234"
+	rBadMod.Header.Set("X-Forwarded-For", "10.77.0.42")
+	rBadMod.Header.Set("Authorization", "Bearer "+secCap)
+	wBadMod := httptest.NewRecorder()
+	env.handler.ServeHTTP(wBadMod, rBadMod)
+	if wBadMod.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-whitelisted model, got %d %s", wBadMod.Code, wBadMod.Body.String())
+	}
+
+	// 4. First call uses 18,000 >= 15,000 cap -> 2nd call hits 402 exhausted quota
+	rCall1 := httptest.NewRequest(http.MethodPost, "/anthropic/v1/messages", strings.NewReader(`{"model":"claude-test","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`))
+	rCall1.RemoteAddr = "127.0.0.1:1234"
+	rCall1.Header.Set("X-Forwarded-For", "10.77.0.42")
+	rCall1.Header.Set("x-api-key", secCap)
+	wCall1 := httptest.NewRecorder()
+	env.handler.ServeHTTP(wCall1, rCall1)
+	if wCall1.Code != 200 {
+		t.Fatalf("first capped call failed: %d %s", wCall1.Code, wCall1.Body.String())
+	}
+
+	rCall2 := httptest.NewRequest(http.MethodPost, "/anthropic/v1/messages", strings.NewReader(`{"model":"claude-test","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`))
+	rCall2.RemoteAddr = "127.0.0.1:1234"
+	rCall2.Header.Set("X-Forwarded-For", "10.77.0.42")
+	rCall2.Header.Set("x-api-key", secCap)
+	wCall2 := httptest.NewRecorder()
+	env.handler.ServeHTTP(wCall2, rCall2)
+	if wCall2.Code != http.StatusPaymentRequired {
+		t.Fatalf("expected 402 when token quota exhausted, got %d %s", wCall2.Code, wCall2.Body.String())
+	}
+
+	// 5. Customer PATCH /console/tokens/{id} disables and expires token, invalidating cache immediately
+	rPatch := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/console/tokens/%d", tokCap.ID), strings.NewReader(`{"enabled":false,"quota_limit_micro":1000000}`))
+	rPatch.AddCookie(env.sessionCookie(env.custA))
+	wPatch := httptest.NewRecorder()
+	env.handler.ServeHTTP(wPatch, rPatch)
+	if wPatch.Code != 200 {
+		t.Fatalf("PATCH /console/tokens/{id} failed: %d %s", wPatch.Code, wPatch.Body.String())
+	}
+	callsBeforeDisabled := upstreamCalls
+	rDis := httptest.NewRequest(http.MethodPost, "/anthropic/v1/messages", strings.NewReader(`{"model":"claude-test","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`))
+	rDis.RemoteAddr = "127.0.0.1:1234"
+	rDis.Header.Set("X-Forwarded-For", "10.77.0.42")
+	rDis.Header.Set("x-api-key", secCap)
+	wDis := httptest.NewRecorder()
+	env.handler.ServeHTTP(wDis, rDis)
+	if wDis.Code == 200 || upstreamCalls != callsBeforeDisabled {
+		t.Fatalf("disabled token MUST be rejected immediately without upstream hit: code=%d calls=%d/%d", wDis.Code, upstreamCalls, callsBeforeDisabled)
+	}
+
+	// 6. Expired token rejected
+	past := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
+	rExpPatch := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/console/tokens/%d", tokCap.ID), strings.NewReader(fmt.Sprintf(`{"enabled":true,"expired_at":%q}`, past)))
+	rExpPatch.AddCookie(env.sessionCookie(env.custA))
+	wExpPatch := httptest.NewRecorder()
+	env.handler.ServeHTTP(wExpPatch, rExpPatch)
+	if wExpPatch.Code != 200 {
+		t.Fatalf("PATCH expired_at failed: %d %s", wExpPatch.Code, wExpPatch.Body.String())
+	}
+	rExpCall := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	rExpCall.RemoteAddr = "127.0.0.1:1234"
+	rExpCall.Header.Set("X-Forwarded-For", "10.77.0.42")
+	rExpCall.Header.Set("Authorization", "Bearer "+secCap)
+	wExpCall := httptest.NewRecorder()
+	env.handler.ServeHTTP(wExpCall, rExpCall)
+	if wExpCall.Code == 200 {
+		t.Fatalf("expired token MUST be rejected, got 200")
+	}
+}
+
+func TestV2ChannelWeightModelMappingAndTest(t *testing.T) {
+	ctx := context.Background()
+	var mu sync.Mutex
+	seenByCh := map[int64]int{}
+	seenTargetModels := map[string]int{}
+	up := fakeUpstream{fn: func(ctx context.Context, req ports.UpstreamRequest, onEvent func(ports.UpstreamEvent, protocol.EventClass) error) (ports.UpstreamResult, error) {
+		mu.Lock()
+		seenByCh[req.Channel.ID]++
+		seenTargetModels[req.TargetModel]++
+		mu.Unlock()
+		return ports.UpstreamResult{
+			StatusCode:   200,
+			Body:         []byte(`{"id":"c","object":"chat.completion","model":"` + req.TargetModel + `","choices":[{"index":0,"message":{"role":"assistant","content":"mapped"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":5}}`),
+			Usage:        billing.Usage{InputTokens: 5, OutputTokens: 5},
+			HasUsage:     true,
+			FirstByteHit: true,
+		}, nil
+	}}
+	env := newTestEnv(t, up, t.TempDir())
+	admActor := admin.Actor{CustomerID: env.adminCust.ID, Role: customer.RoleAdmin}
+	_, _ = env.recharger.Credit(ctx, env.custA.ID, 5_000_000, "recharge", "topup", env.adminCust.ID, "127.0.0.1", "r1")
+
+	_ = env.admSvc.ReplaceGroupModels(ctx, admActor, env.grp.ID, []group.ModelRate{
+		{ModelID: "alias-gpt", InputMicroPerMillion: 1_000_000, OutputMicroPerMillion: 2_000_000},
+	})
+	ch1, _ := env.admSvc.CreateChannel(ctx, admActor, admin.CreateChannelInput{
+		Name: "pool-1", Protocol: channel.ProtocolOpenAI, BaseURL: "https://api.openai.com", APIKey: "sk-1",
+		Models: []string{"alias-gpt"}, Weight: 30, ModelMapping: map[string]string{"alias-gpt": "real-upstream-a"}, SupportsUsage: true, Priority: 10,
+	})
+	ch2, _ := env.admSvc.CreateChannel(ctx, admActor, admin.CreateChannelInput{
+		Name: "pool-2", Protocol: channel.ProtocolOpenAI, BaseURL: "https://api.openai.com", APIKey: "sk-2",
+		Models: []string{"alias-gpt"}, Weight: 10, ModelMapping: map[string]string{"alias-gpt": "real-upstream-b"}, SupportsUsage: true, Priority: 10,
+	})
+	_ = env.admSvc.ReplaceGroupChannels(ctx, admActor, env.grp.ID, []int64{ch1.ID, ch2.ID})
+
+	for i := 0; i < 40; i++ {
+		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"alias-gpt","messages":[{"role":"user","content":"hi"}]}`))
+		r.Header.Set("Authorization", "Bearer "+env.tokASec)
+		w := httptest.NewRecorder()
+		env.handler.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("call %d failed: %d %s", i, w.Code, w.Body.String())
+		}
+	}
+	if seenByCh[ch1.ID] == 0 || seenByCh[ch2.ID] == 0 {
+		t.Fatalf("expected both equal-priority weighted channels to receive traffic, got %+v", seenByCh)
+	}
+	if seenTargetModels["real-upstream-a"] == 0 || seenTargetModels["real-upstream-b"] == 0 || seenTargetModels["alias-gpt"] != 0 {
+		t.Fatalf("model_mapping must rewrite alias-gpt upstream, got %+v", seenTargetModels)
+	}
+
+	// TestChannelModel endpoint
+	rTest := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/admin/v1/channels/%d/test", ch1.ID), strings.NewReader(`{"model":"alias-gpt"}`))
+	rTest.AddCookie(env.sessionCookie(env.adminCust))
+	wTest := httptest.NewRecorder()
+	env.handler.ServeHTTP(wTest, rTest)
+	if wTest.Code != 200 || !strings.Contains(wTest.Body.String(), `"ok":true`) || !strings.Contains(wTest.Body.String(), `"real-upstream-a"`) {
+		t.Fatalf("POST /admin/v1/channels/{id}/test failed: %d %s", wTest.Code, wTest.Body.String())
+	}
+}
+
+func TestV2SelfRegisterAntiAbusePricingAffRedeemOptions(t *testing.T) {
+	ctx := context.Background()
+	env := newTestEnv(t, nil, t.TempDir())
+	admCookie := env.sessionCookie(env.adminCust)
+	admActor := admin.Actor{CustomerID: env.adminCust.ID, Role: customer.RoleAdmin}
+
+	// Private group must NOT appear on public /console/pricing
+	privGrp, _ := env.admSvc.CreateGroup(ctx, admActor, group.Group{Name: "private-vip", IsPublic: false, PriceRatioPermille: 500, ConcurrencyMax: 5})
+	_ = env.admSvc.ReplaceGroupModels(ctx, admActor, privGrp.ID, []group.ModelRate{{ModelID: "secret-internal-model", InputMicroPerMillion: 100, OutputMicroPerMillion: 100}})
+
+	rPrice := httptest.NewRequest(http.MethodGet, "/console/pricing", nil)
+	wPrice := httptest.NewRecorder()
+	env.handler.ServeHTTP(wPrice, rPrice)
+	if wPrice.Code != 200 || !strings.Contains(wPrice.Body.String(), "claude-test") || strings.Contains(wPrice.Body.String(), "secret-internal-model") || strings.Contains(wPrice.Body.String(), "channel_ids") {
+		t.Fatalf("public pricing visibility/sanitization failed: %d %s", wPrice.Code, wPrice.Body.String())
+	}
+
+	// Configure system options dynamically
+	optsBody := fmt.Sprintf(`{"site_name":"MyCloud","site_notice":"v2 Ready","register_enabled":true,"register_require_email":true,"register_require_invite":false,"register_default_group_id":%d,"register_gift_micro":250000,"register_ip_limit_per_hour":2,"register_gift_max_per_ip_day":1,"aff_enabled":true,"aff_commission_permille":150}`, env.grp.ID)
+	rOpts := httptest.NewRequest(http.MethodPut, "/admin/v1/options", strings.NewReader(optsBody))
+	rOpts.AddCookie(admCookie)
+	wOpts := httptest.NewRecorder()
+	env.handler.ServeHTTP(wOpts, rOpts)
+	if wOpts.Code != 200 {
+		t.Fatalf("PUT /admin/v1/options failed: %d %s", wOpts.Code, wOpts.Body.String())
+	}
+	rSite := httptest.NewRequest(http.MethodGet, "/console/site", nil)
+	wSite := httptest.NewRecorder()
+	env.handler.ServeHTTP(wSite, rSite)
+	if wSite.Code != 200 || !strings.Contains(wSite.Body.String(), `"MyCloud"`) || !strings.Contains(wSite.Body.String(), `"v2 Ready"`) {
+		t.Fatalf("GET /console/site failed: %d %s", wSite.Code, wSite.Body.String())
+	}
+
+	// User1 registers with email from IP 203.0.113.50 -> gets gift + session cookie + aff_code
+	rReg1 := httptest.NewRequest(http.MethodPost, "/console/register", strings.NewReader(`{"name":"user1","email":"User1@Example.com","password":"password123"}`))
+	rReg1.RemoteAddr = "203.0.113.50:1001"
+	wReg1 := httptest.NewRecorder()
+	env.handler.ServeHTTP(wReg1, rReg1)
+	if wReg1.Code != http.StatusCreated {
+		t.Fatalf("register user1 failed: %d %s", wReg1.Code, wReg1.Body.String())
+	}
+	var reg1Resp struct {
+		CustomerID int64  `json:"customer_id"`
+		AffCode    string `json:"aff_code"`
+		GiftMicro  int64  `json:"gift_micro"`
+	}
+	_ = json.Unmarshal(wReg1.Body.Bytes(), &reg1Resp)
+	if reg1Resp.GiftMicro != 250_000 || reg1Resp.AffCode == "" || len(wReg1.Result().Cookies()) == 0 {
+		t.Fatalf("unexpected reg1 response: %+v cookies=%d", reg1Resp, len(wReg1.Result().Cookies()))
+	}
+	u1Cookie := wReg1.Result().Cookies()[0]
+
+	// User2 registers from SAME IP with User1's invite_code -> gift MUST be 0 (anti-abuse cap=1/day), account active!
+	rReg2 := httptest.NewRequest(http.MethodPost, "/console/register", strings.NewReader(fmt.Sprintf(`{"name":"user2","email":"user2@example.com","password":"password123","invite_code":%q}`, reg1Resp.AffCode)))
+	rReg2.RemoteAddr = "203.0.113.50:1002"
+	wReg2 := httptest.NewRecorder()
+	env.handler.ServeHTTP(wReg2, rReg2)
+	if wReg2.Code != http.StatusCreated {
+		t.Fatalf("register user2 failed: %d %s", wReg2.Code, wReg2.Body.String())
+	}
+	var reg2Resp struct {
+		GiftMicro int64 `json:"gift_micro"`
+	}
+	_ = json.Unmarshal(wReg2.Body.Bytes(), &reg2Resp)
+	if reg2Resp.GiftMicro != 0 {
+		t.Fatalf("expected 0 gift for 2nd registration on same IP within 24h, got %d", reg2Resp.GiftMicro)
+	}
+	u2Cookie := wReg2.Result().Cookies()[0]
+
+	// 3rd registration from SAME IP within 1h -> 429 rate_limited
+	rReg3 := httptest.NewRequest(http.MethodPost, "/console/register", strings.NewReader(`{"name":"user3","email":"user3@example.com","password":"password123"}`))
+	rReg3.RemoteAddr = "203.0.113.50:1003"
+	wReg3 := httptest.NewRecorder()
+	env.handler.ServeHTTP(wReg3, rReg3)
+	if wReg3.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 IP register limit on 3rd attempt, got %d %s", wReg3.Code, wReg3.Body.String())
+	}
+
+	// User1 logs in via EMAIL, then changes password (invalidating old cookie)
+	rLogEmail := httptest.NewRequest(http.MethodPost, "/console/login", strings.NewReader(`{"name":"user1@example.com","password":"password123"}`))
+	wLogEmail := httptest.NewRecorder()
+	env.handler.ServeHTTP(wLogEmail, rLogEmail)
+	if wLogEmail.Code != 200 {
+		t.Fatalf("login by email failed: %d %s", wLogEmail.Code, wLogEmail.Body.String())
+	}
+	rChPw := httptest.NewRequest(http.MethodPost, "/console/password", strings.NewReader(`{"old_password":"password123","new_password":"newpassword456"}`))
+	rChPw.AddCookie(u1Cookie)
+	wChPw := httptest.NewRecorder()
+	env.handler.ServeHTTP(wChPw, rChPw)
+	if wChPw.Code != 200 {
+		t.Fatalf("POST /console/password failed: %d %s", wChPw.Code, wChPw.Body.String())
+	}
+	rOldUse := httptest.NewRequest(http.MethodGet, "/console/me", nil)
+	rOldUse.AddCookie(u1Cookie)
+	wOldUse := httptest.NewRecorder()
+	env.handler.ServeHTTP(wOldUse, rOldUse)
+	if wOldUse.Code != http.StatusUnauthorized {
+		t.Fatalf("old session cookie MUST be invalidated after password change, got %d", wOldUse.Code)
+	}
+
+	// Admin generates 2 redemption codes (10.00 Yuan each), disables 2nd, User2 redeems 1st -> triggers 15% Aff reward (1.50 Yuan) to User1!
+	rGen := httptest.NewRequest(http.MethodPost, "/admin/v1/redemptions", strings.NewReader(`{"name":"promo","amount_yuan":"10.00","count":2}`))
+	rGen.AddCookie(admCookie)
+	wGen := httptest.NewRecorder()
+	env.handler.ServeHTTP(wGen, rGen)
+	if wGen.Code != http.StatusCreated {
+		t.Fatalf("generate redemptions failed: %d %s", wGen.Code, wGen.Body.String())
+	}
+	var genResp struct {
+		Items []ports.RedemptionCode `json:"items"`
+	}
+	_ = json.Unmarshal(wGen.Body.Bytes(), &genResp)
+	if len(genResp.Items) != 2 {
+		t.Fatalf("expected 2 redemption codes, got %d", len(genResp.Items))
+	}
+	rDisRd := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/admin/v1/redemptions/%d/disable", genResp.Items[1].ID), nil)
+	rDisRd.AddCookie(admCookie)
+	wDisRd := httptest.NewRecorder()
+	env.handler.ServeHTTP(wDisRd, rDisRd)
+	if wDisRd.Code != 200 {
+		t.Fatalf("disable redemption failed: %d %s", wDisRd.Code, wDisRd.Body.String())
+	}
+
+	// User2 cannot redeem disabled code
+	rRedBad := httptest.NewRequest(http.MethodPost, "/console/redeem", strings.NewReader(fmt.Sprintf(`{"code":%q}`, genResp.Items[1].Code)))
+	rRedBad.AddCookie(u2Cookie)
+	wRedBad := httptest.NewRecorder()
+	env.handler.ServeHTTP(wRedBad, rRedBad)
+	if wRedBad.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for disabled redemption code, got %d %s", wRedBad.Code, wRedBad.Body.String())
+	}
+
+	// User2 redeems active code #0
+	rRed := httptest.NewRequest(http.MethodPost, "/console/redeem", strings.NewReader(fmt.Sprintf(`{"code":%q}`, genResp.Items[0].Code)))
+	rRed.AddCookie(u2Cookie)
+	wRed := httptest.NewRecorder()
+	env.handler.ServeHTTP(wRed, rRed)
+	if wRed.Code != 200 || !strings.Contains(wRed.Body.String(), `"balance_micro":10000000`) || !strings.Contains(wRed.Body.String(), `"aff_reward_micro":1500000`) {
+		t.Fatalf("redeem code failed: %d %s", wRed.Code, wRed.Body.String())
+	}
+
+	// User1's new session checks /console/aff
+	u1NewCookie := wChPw.Result().Cookies()[0]
+	rAff := httptest.NewRequest(http.MethodGet, "/console/aff", nil)
+	rAff.AddCookie(u1NewCookie)
+	wAff := httptest.NewRecorder()
+	env.handler.ServeHTTP(wAff, rAff)
+	if wAff.Code != 200 || !strings.Contains(wAff.Body.String(), `"invited_count":1`) || !strings.Contains(wAff.Body.String(), `"aff_total_micro":1500000`) {
+		t.Fatalf("GET /console/aff mismatch: %d %s", wAff.Code, wAff.Body.String())
+	}
+}
+

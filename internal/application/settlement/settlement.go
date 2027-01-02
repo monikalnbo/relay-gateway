@@ -27,13 +27,14 @@ type Settler struct {
 
 // Input 单次结算请求。
 type Input struct {
-	RequestID   requestid.ID
-	CustomerID  int64
-	TokenID     int64
-	CostMicro   money.MicroYuan
-	IsEstimated bool
-	Note        string
-	Record      ports.CallRecord
+	RequestID             requestid.ID
+	CustomerID            int64
+	TokenID               int64
+	InvalidateTokenPrefix string // 非空时结算后失效令牌缓存（如单令牌独立限额启用时）
+	CostMicro             money.MicroYuan
+	IsEstimated           bool
+	Note                  string
+	Record                ports.CallRecord
 }
 
 // Result 单次结算结果。
@@ -51,8 +52,8 @@ func (s *Settler) Settle(ctx context.Context, in Input) (Result, error) {
 		in.CostMicro = 0
 	}
 
-	// Step 1: PostgreSQL 先落账（request_id 唯一约束保证幂等）
-	balAfter, pgErr := s.Ledger.AppendConsumption(ctx, in.RequestID, in.CustomerID, in.CostMicro, in.IsEstimated, in.Note)
+	// Step 1: PostgreSQL 先落账（request_id 唯一约束保证幂等，并同事务累计 token.used_micro）
+	balAfter, pgErr := s.Ledger.AppendConsumptionForToken(ctx, in.RequestID, in.CustomerID, in.TokenID, in.CostMicro, in.IsEstimated, in.Note)
 	if pgErr != nil && !errors.Is(pgErr, shared.ErrDuplicate) {
 		s.incSettlementFail()
 		s.logError(in.RequestID.String(), "pg ledger write failed; enqueueing pending settlement", map[string]any{
@@ -110,6 +111,9 @@ func (s *Settler) Settle(ctx context.Context, in Input) (Result, error) {
 
 	// Step 2: PG 成功后扣减 Redis 实时余额 + 释放占位（deduct.lua 按 request_id 幂等）
 	if s.Admission != nil {
+		if in.InvalidateTokenPrefix != "" {
+			_ = s.Admission.InvalidateToken(ctx, in.InvalidateTokenPrefix)
+		}
 		_, redisAfter, rErr := s.Admission.Deduct(ctx, in.RequestID, in.CustomerID, in.TokenID, in.CostMicro)
 		if rErr != nil {
 			// A2: PG 成功但 Redis 扣减失败 → 立刻关闭该客户准入窗口！
@@ -145,7 +149,7 @@ func (s *Settler) Settle(ctx context.Context, in Input) (Result, error) {
 // ReplayItem 供 worker 重放待结算条目（幂等）。
 func (s *Settler) ReplayItem(ctx context.Context, item ports.PendingSettlement) error {
 	if !item.NeedRedisOnly {
-		balAfter, err := s.Ledger.AppendConsumption(ctx, item.RequestID, item.CustomerID, item.CostMicro, item.IsEstimated, item.Note)
+		balAfter, err := s.Ledger.AppendConsumptionForToken(ctx, item.RequestID, item.CustomerID, item.TokenID, item.CostMicro, item.IsEstimated, item.Note)
 		if err != nil && !errors.Is(err, shared.ErrDuplicate) {
 			return err
 		}

@@ -76,3 +76,61 @@ func TestStreamTranslatorBidirectional(t *testing.T) {
 		t.Fatalf("unexpected oai->anth SSE events: o1=%d o2=%d o3=%d", len(o1), len(o2), len(o3))
 	}
 }
+
+func TestGeminiAndEmbeddingsProtocols(t *testing.T) {
+	m, st, ok := ExtractGeminiPathModelAndStream("gemini-2.5-flash:streamGenerateContent")
+	if !ok || m != "gemini-2.5-flash" || !st {
+		t.Fatalf("failed parsing Gemini action path: m=%s st=%v ok=%v", m, st, ok)
+	}
+
+	conv := NewConverter()
+	// OpenAI Chat <-> Gemini request/response conversion
+	oaiReq := []byte(`{"model":"gemini-2.5-flash","max_tokens":64,"messages":[{"role":"system","content":"Be brief"},{"role":"user","content":"hello"}]}`)
+	gemReq, err := conv.Convert(KindOpenAIChat, KindGeminiGenerate, oaiReq)
+	if err != nil {
+		t.Fatalf("oai->gemini req failed: %v", err)
+	}
+	backOAI, err := conv.Convert(KindGeminiGenerate, KindOpenAIChat, gemReq)
+	if err != nil {
+		t.Fatalf("gemini->oai req failed: %v", err)
+	}
+	var mBack map[string]any
+	_ = json.Unmarshal(backOAI, &mBack)
+	if msgs, _ := mBack["messages"].([]any); len(msgs) != 2 {
+		t.Fatalf("expected 2 messages round-trip, got %s", backOAI)
+	}
+
+	// Gemini response -> Anthropic response
+	gemResp := []byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"hi there"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":5,"thoughtsTokenCount":3}}`)
+	u, uOk := ExtractUsage(KindGeminiGenerate, gemResp)
+	if !uOk || u.InputTokens != 12 || u.OutputTokens != 8 {
+		t.Fatalf("unexpected Gemini usage: %+v ok=%v", u, uOk)
+	}
+	anthResp, err := conv.ConvertResponse(KindGeminiGenerate, KindAnthropicMessages, gemResp)
+	if err != nil {
+		t.Fatalf("gemini->anthropic resp failed: %v", err)
+	}
+	if len(anthResp) == 0 {
+		t.Fatal("empty converted anthropic response")
+	}
+
+	// StreamTranslator Gemini SSE -> Anthropic SSE + Flush
+	tr := NewStreamTranslator(KindGeminiGenerate, KindAnthropicMessages, "gemini-2.5-flash", "req-g1")
+	ev1 := tr.Translate("", []byte(`{"candidates":[{"content":{"parts":[{"text":"Hi"}]}}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":1}}`), nil)
+	ev2 := tr.Translate("", []byte(`{"candidates":[{"content":{"parts":[{"text":"!"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":2}}`), nil)
+	evFlush := tr.Flush()
+	if len(ev1) == 0 || len(ev2) == 0 || len(evFlush) == 0 {
+		t.Fatalf("expected Gemini->Anthropic SSE translation chunks, got %d/%d/%d", len(ev1), len(ev2), len(evFlush))
+	}
+
+	// Embeddings metadata & usage
+	emMeta, err := ExtractMetadata(KindOpenAIEmbeddings, []byte(`{"model":"text-embedding-3-small","input":"hello"}`))
+	if err != nil || emMeta.Model != "text-embedding-3-small" {
+		t.Fatalf("embeddings meta failed: %+v err=%v", emMeta, err)
+	}
+	emUsage, ok := ExtractUsage(KindOpenAIEmbeddings, []byte(`{"object":"list","usage":{"prompt_tokens":9,"total_tokens":9}}`))
+	if !ok || emUsage.InputTokens != 9 || emUsage.OutputTokens != 0 {
+		t.Fatalf("embeddings usage failed: %+v ok=%v", emUsage, ok)
+	}
+}
+

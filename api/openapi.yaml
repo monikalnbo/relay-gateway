@@ -1,15 +1,15 @@
 openapi: 3.0.3
 info:
   title: relay-gateway
-  version: 1.1.0
+  version: 2.0.0
   description: >
-    固定客户邀请制 AI Token 中转站完整接口契约（含细粒度分组统筹与多维统计管理）。
-    1) 协议入口按 URL 选择：/anthropic/v1/messages、/openai/v1/chat/completions、/openai/v1/responses。
-    2) Chat Completions <-> Anthropic Messages 请求/非流式/流式 SSE 双向转换；Responses v1 仅同协议透传。
+    通用型 AI Token 聚合与分发中转站（对标 New API，支持自助注册多账户、统一协议、卡密兑换与精细化治理）。
+    1) 标准入口：/v1/models、/v1/chat/completions、/v1/responses、/v1/messages、/v1/embeddings、/anthropic/v1/messages、/openai/v1/*、/v1beta/models/*。
+    2) Chat Completions <-> Anthropic Messages <-> Gemini GenerateContent 双向/三向转换；Responses v1 与 Embeddings 同协议透传。
     3) 金额全程整数微元（1 元 = 1,000,000 微元），禁止浮点。
-    4) 余额不足返回 402；服务器繁忙分协议返回 529 / 429 / 503。
+    4) 余额/额度不足返回 402；服务器繁忙分协议返回 529 / 429 / 503。
     5) 所有响应携带 x-request-id（^[0-9a-f]{4}(-[0-9a-f]{4}){3}$）。
-    6) 客户控制台仅能查看与签发其所属分组（customer_groups）权限范围内的令牌，防越权套用分组费率。
+    6) 客户控制台仅能查看与签发其所属分组（customer_groups）权限范围内的令牌，防越权套用分组费率；支持多令牌独立额度/过期/模型/IP 白名单。
 servers:
   - url: http://127.0.0.1:8080
     description: 默认仅本机回环
@@ -20,6 +20,10 @@ components:
       type: apiKey
       in: header
       name: x-api-key
+    GeminiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-goog-api-key
     BearerAuth:
       type: http
       scheme: bearer
@@ -59,6 +63,18 @@ components:
             param: { type: string, nullable: true }
             code: { type: string, nullable: true }
 
+    GeminiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, status]
+          properties:
+            code: { type: integer }
+            message: { type: string }
+            status: { type: string }
+
     StatsOverview:
       type: object
       properties:
@@ -96,12 +112,28 @@ paths:
   /readyz:
     get: { summary: 就绪探针（public）, responses: { '200': { description: OK }, '503': { description: 未就绪 } } }
 
+  /v1/models:
+    get: { summary: 列出当前 API Key 有权访问的可用模型列表（OpenAI 标准格式）, security: [{ BearerAuth: [] }, { AnthropicKeyAuth: [] }], responses: { '200': { description: OK } } }
+  /v1/chat/completions:
+    post: { summary: OpenAI Chat Completions 标准根路径别名（与 /openai/v1/chat/completions 相同）, security: [{ BearerAuth: [] }], responses: { '200': { description: OK } } }
+  /v1/responses:
+    post: { summary: OpenAI Responses 标准根路径别名, security: [{ BearerAuth: [] }], responses: { '200': { description: OK } } }
+  /v1/messages:
+    post: { summary: Anthropic Messages 兼容根路径别名, security: [{ AnthropicKeyAuth: [] }, { BearerAuth: [] }], responses: { '200': { description: OK } } }
+  /v1/embeddings:
+    post: { summary: OpenAI Embeddings 入口, security: [{ BearerAuth: [] }], responses: { '200': { description: OK } } }
+  /openai/v1/embeddings:
+    post: { summary: OpenAI Embeddings 入口（带 /openai 前缀）, security: [{ BearerAuth: [] }], responses: { '200': { description: OK } } }
+
+  /v1beta/models/{action}:
+    post: { summary: Gemini GenerateContent / StreamGenerateContent 原生入口（支持与 OpenAI/Anthropic 上游互转）, security: [{ GeminiKeyAuth: [] }, { BearerAuth: [] }], responses: { '200': { description: OK } } }
+
   /anthropic/v1/messages:
     post:
       summary: Anthropic Messages 入口（customer API Key）
       security: [{ AnthropicKeyAuth: [] }, { BearerAuth: [] }]
       responses:
-        '200': { description: 成功（JSON 或流式 SSE，支持向 OpenAI 上游双向流式转换） }
+        '200': { description: 成功（JSON 或流式 SSE，支持跨协议双向实时转换） }
         '400': { content: { application/json: { schema: { $ref: '#/components/schemas/AnthropicError' } } } }
         '401': { content: { application/json: { schema: { $ref: '#/components/schemas/AnthropicError' } } } }
         '402': { content: { application/json: { schema: { $ref: '#/components/schemas/AnthropicError' } } } }
@@ -114,7 +146,7 @@ paths:
       summary: OpenAI Chat Completions 入口（customer API Key）
       security: [{ BearerAuth: [] }]
       responses:
-        '200': { description: 成功（JSON 或流式 SSE，支持向 Anthropic 上游双向流式转换） }
+        '200': { description: 成功（JSON 或流式 SSE，支持跨协议双向实时转换） }
         '400': { content: { application/json: { schema: { $ref: '#/components/schemas/OpenAIError' } } } }
         '401': { content: { application/json: { schema: { $ref: '#/components/schemas/OpenAIError' } } } }
         '402': { content: { application/json: { schema: { $ref: '#/components/schemas/OpenAIError' } } } }
@@ -132,10 +164,18 @@ paths:
         '404': { content: { application/json: { schema: { $ref: '#/components/schemas/OpenAIError' } } } }
         '503': { content: { application/json: { schema: { $ref: '#/components/schemas/OpenAIError' } } } }
 
+  /console/site:
+    get: { summary: 公开站点元信息/公告/注册配置（public）, responses: { '200': { description: OK } } }
+  /console/pricing:
+    get: { summary: 公开模型倍率与价格目录（public，仅公开分组）, responses: { '200': { description: OK } } }
+  /console/register:
+    post: { summary: 客户自助注册（public，带邮箱校验/IP 限频/邀请码/防薅赠金配额控制）, responses: { '201': { description: 注册并登录成功 }, '429': { description: 注册过于频繁 } } }
   /console/login:
-    post: { summary: 登录（public，带防暴力破解限流）, responses: { '200': { description: 成功 }, '429': { description: 登录尝试过多 } } }
+    post: { summary: 登录（public，支持用户名或邮箱，带防暴力破解限流）, responses: { '200': { description: 成功 }, '429': { description: 登录尝试过多 } } }
   /console/logout:
     post: { summary: 退出（public）, responses: { '200': { description: 成功 } } }
+  /console/password:
+    post: { summary: 客户自助修改本人密码（递增 token_version）, responses: { '200': { description: OK } } }
   /console/me:
     get: { summary: 当前用户与所属分组列表（customer|admin）, responses: { '200': { description: OK } } }
   /console/balance:
@@ -146,15 +186,30 @@ paths:
     get: { summary: 单笔账单详情（越权返回 404）, responses: { '200': { description: OK }, '404': { description: 不存在 } } }
   /console/ledger:
     get: { summary: 当前客户资金流水, responses: { '200': { description: OK } } }
+  /console/aff:
+    get: { summary: 客户邀请码、受邀数量与返利明细, responses: { '200': { description: OK } } }
+  /console/redeem:
+    post: { summary: 客户使用卡密兑换码自助充值（同步触发邀请返利）, responses: { '200': { description: OK }, '404': { description: 无效兑换码 }, '409': { description: 已使用或禁用 } } }
   /console/groups:
     get: { summary: 仅返回当前客户所属分组及模型费率（不含渠道与未授权分组）, responses: { '200': { description: OK } } }
   /console/stats:
-    get: { summary: 当前客户细粒度用量统计（按日/按令牌/按模型）, responses: { '200': { schema: { $ref: '#/components/schemas/StatsOverview' } } } }
+    get: { summary: 当前客户细粒度用量统计（按日/按令牌/按模型/按协议）, responses: { '200': { schema: { $ref: '#/components/schemas/StatsOverview' } } } }
   /console/tokens:
     get: { summary: 当前客户令牌列表, responses: { '200': { description: OK } } }
-    post: { summary: 签发令牌（仅允许绑定客户所属分组，越权分组返回 403）, responses: { '201': { description: OK }, '403': { description: 无权绑定该分组 } } }
+    post: { summary: 签发令牌（支持独立额度/过期/模型白名单/IP 白名单；越权分组返回 403）, responses: { '201': { description: OK }, '403': { description: 无权绑定该分组 } } }
+  /console/tokens/{id}:
+    patch: { summary: 客户自助修改本人令牌配额、白名单、分组或启停状态, responses: { '200': { description: OK }, '404': { description: 不存在 } } }
   /console/tokens/{id}/revoke:
     post: { summary: 吊销本人令牌（同步失效 Redis 缓存）, responses: { '200': { description: OK }, '404': { description: 不存在 } } }
+
+  /admin/v1/options:
+    get: { summary: 读取全站系统设置, responses: { '200': { description: OK } } }
+    put: { summary: 热更新系统设置（注册开关/默认分组/赠金/IP限频/Aff返利/站点公告）, responses: { '200': { description: OK } } }
+  /admin/v1/redemptions:
+    get: { summary: 管理员检索卡密兑换码列表, responses: { '200': { description: OK } } }
+    post: { summary: 管理员批量生成卡密兑换码（1-200张）, responses: { '201': { description: OK } } }
+  /admin/v1/redemptions/{id}/disable:
+    post: { summary: 管理员禁用未使用兑换码, responses: { '200': { description: OK } } }
 
   /admin/v1/stats/overview:
     get:
@@ -174,11 +229,11 @@ paths:
       responses: { '200': { description: OK } }
 
   /admin/v1/customers:
-    get: { summary: 客户统筹列表（支持 search/status/group_id 过滤，含所属分组、令牌数、累计消费、调用数）, responses: { '200': { description: OK } } }
-    post: { summary: 创建客户（可同时指定多分组与主分组，并赠送初始 0.1 元）, responses: { '201': { description: OK } } }
+    get: { summary: 客户统筹列表（支持 search/status/group_id 过滤，含邮箱、所属分组、令牌数、累计消费、调用数）, responses: { '200': { description: OK } } }
+    post: { summary: 创建客户（可同时指定多分组、邮箱与主分组）, responses: { '201': { description: OK } } }
   /admin/v1/customers/{id}:
     get: { summary: 客户细粒度详情（资料、所属分组、全部令牌+统计、近期账单、近期流水、近30天聚合）, responses: { '200': { description: OK } } }
-    patch: { summary: 更新客户备注或主分组, responses: { '200': { description: OK } } }
+    patch: { summary: 更新客户备注或邮箱, responses: { '200': { description: OK } } }
   /admin/v1/customers/{id}/groups:
     put: { summary: 设置客户所属分组列表与主分组（同步失效缓存，零窗口生效）, responses: { '200': { description: OK } } }
   /admin/v1/customers/batch-group:
@@ -192,19 +247,19 @@ paths:
   /admin/v1/customers/{id}/rebuild-balance:
     post: { summary: 按 PG 余额重建 Redis 并清理异常占用, responses: { '200': { description: OK } } }
   /admin/v1/customers/{id}/tokens:
-    post: { summary: 管理员为指定客户签发带并发/欠费覆盖的令牌, responses: { '201': { description: OK } } }
+    post: { summary: 管理员为指定客户签发令牌（支持独立额度/过期/模型与 IP 白名单）, responses: { '201': { description: OK } } }
 
   /admin/v1/tokens/{id}:
-    patch: { summary: 调整令牌名称/授权分组/并发上限/欠费上限覆盖（同步失效 Redis）, responses: { '200': { description: OK } } }
+    patch: { summary: 调整令牌名称/授权分组/并发/欠费/额度上限/过期/白名单/启停（同步失效 Redis）, responses: { '200': { description: OK } } }
   /admin/v1/tokens/{id}/revoke:
     post: { summary: 管理员吊销任意令牌, responses: { '200': { description: OK } } }
 
   /admin/v1/groups:
-    get: { summary: 分组统筹列表（含成员数、模型数、渠道数、消耗汇总）, responses: { '200': { description: OK } } }
+    get: { summary: 分组统筹列表（含成员数、模型数、渠道数、消耗汇总、是否公开）, responses: { '200': { description: OK } } }
     post: { summary: 创建分组, responses: { '201': { description: OK } } }
   /admin/v1/groups/{id}:
     get: { summary: 分组细粒度详情（参数、模型费率、渠道池、成员列表、消耗统计）, responses: { '200': { description: OK } } }
-    patch: { summary: 更新分组参数, responses: { '200': { description: OK } } }
+    patch: { summary: 更新分组参数与公开标志, responses: { '200': { description: OK } } }
   /admin/v1/groups/{id}/models:
     put: { summary: 设置分组模型与整数微元费率, responses: { '200': { description: OK } } }
   /admin/v1/groups/{id}/channels:
@@ -213,12 +268,14 @@ paths:
     put: { summary: 从分组视角统筹调整成员客户列表（同步失效受影响客户缓存）, responses: { '200': { description: OK } } }
 
   /admin/v1/channels:
-    get: { summary: 上游渠道列表（不含密钥）, responses: { '200': { description: OK } } }
-    post: { summary: 创建上游渠道（SSRF 校验+加密存储）, responses: { '201': { description: OK } } }
+    get: { summary: 上游渠道列表（不含密钥，含 weight 与 model_mapping）, responses: { '200': { description: OK } } }
+    post: { summary: 创建上游渠道（openai|anthropic|gemini，SSRF 校验+加密存储）, responses: { '201': { description: OK } } }
   /admin/v1/channels/{id}:
-    patch: { summary: 更新渠道, responses: { '200': { description: OK } } }
+    patch: { summary: 更新渠道权重/映射/模型/优先级等, responses: { '200': { description: OK } } }
   /admin/v1/channels/{id}/probe:
     post: { summary: 手动探针检测上游渠道连通性与健康恢复, responses: { '200': { description: OK } } }
+  /admin/v1/channels/{id}/test:
+    post: { summary: 使用指定模型对渠道执行一次真实测试调用并测延迟, responses: { '200': { description: OK } } }
   /admin/v1/channels/{id}/health:
     post: { summary: 管理员手动标记渠道健康/熔断, responses: { '200': { description: OK } } }
   /admin/v1/channels/{id}/rotate-key:
@@ -229,3 +286,4 @@ paths:
     get: { summary: 审计日志, responses: { '200': { description: OK } } }
   /admin/v1/system/status:
     get: { summary: 系统运行状态与告警, responses: { '200': { description: OK } } }
+
